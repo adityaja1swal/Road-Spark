@@ -1,5 +1,12 @@
 import { motion } from 'framer-motion';
-import { Zap, Users, Lightbulb, Target } from 'lucide-react';
+import { Zap, Users, Lightbulb, Target, User } from 'lucide-react';
+
+const teamMembers = [
+  { name: 'Jatin Sharma', role: 'Project Lead', color: 'from-blue-500 to-cyan-400' },
+  { name: 'Adityaa Jaiswal', role: 'Research Engineer', color: 'from-purple-500 to-violet-400' },
+  { name: 'Dhruv Adhikari', role: 'Systems Architect', color: 'from-emerald-500 to-green-400' },
+  { name: 'Rahul Singh', role: 'Hardware Specialist', color: 'from-amber-500 to-orange-400' },
+];
 
 const teamValues = [
   {
@@ -50,6 +57,26 @@ export default function TeamSection() {
             harvesting through cutting-edge nanotechnology and sustainable engineering.
           </p>
         </motion.div>
+
+        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
+          {teamMembers.map((member, i) => (
+            <motion.div
+              key={i}
+              initial={{ opacity: 0, y: 30 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ delay: i * 0.1 }}
+              className="p-6 rounded-2xl glass glow-box group hover:border-primary/30 transition-all duration-300 text-center"
+              data-testid={`card-member-${i}`}
+            >
+              <div className={`w-16 h-16 rounded-full bg-gradient-to-br ${member.color} flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition-transform`}>
+                <User className="w-8 h-8 text-white" />
+              </div>
+              <h3 className="font-display text-lg font-semibold mb-1">{member.name}</h3>
+              <p className="text-sm text-muted-foreground">{member.role}</p>
+            </motion.div>
+          ))}
+        </div>
 
         <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
           {teamValues.map((value, i) => (
