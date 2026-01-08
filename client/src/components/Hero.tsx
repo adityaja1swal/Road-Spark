@@ -1,0 +1,80 @@
+import { motion } from 'framer-motion';
+import { ArrowDown, Zap, Wind, Waves } from 'lucide-react';
+import heroImage from '@assets/generated_images/futuristic_energy_highway_night.png';
+
+export default function Hero() {
+  return (
+    <section
+      id="home"
+      className="relative min-h-screen flex items-center justify-center overflow-hidden"
+      data-testid="section-hero"
+    >
+      <div className="absolute inset-0">
+        <img
+          src={heroImage}
+          alt="Futuristic energy highway"
+          className="w-full h-full object-cover opacity-40"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-background/80 via-background/60 to-background" />
+        <div className="absolute inset-0 grid-bg opacity-50" />
+      </div>
+
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute top-1/4 left-1/4 w-64 h-64 bg-primary/10 rounded-full blur-3xl float" />
+        <div className="absolute bottom-1/3 right-1/4 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl float" style={{ animationDelay: '-2s' }} />
+      </div>
+
+      <div className="relative z-10 max-w-6xl mx-auto px-6 text-center">
+        <motion.div
+          initial={{ opacity: 0, y: 30 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.8 }}
+        >
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full glass mb-8">
+            <Zap className="w-4 h-4 text-primary" />
+            <span className="text-sm font-medium text-primary">Team Nano Sparks</span>
+          </div>
+
+          <h1 className="font-display text-5xl md:text-7xl lg:text-8xl font-bold tracking-tight mb-6">
+            <span className="text-gradient glow-text">Green Energy</span>
+            <br />
+            <span className="text-foreground">From Every Road</span>
+          </h1>
+
+          <p className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto mb-12 leading-relaxed">
+            Revolutionizing sustainable energy by harvesting electricity from passing vehicles 
+            through advanced windmill dynamos, piezoelectric sensors, and triboelectric nanogenerators.
+          </p>
+
+          <div className="flex flex-wrap justify-center gap-4 mb-16">
+            <div className="flex items-center gap-3 px-5 py-3 rounded-xl glass glow-box">
+              <Wind className="w-5 h-5 text-primary" />
+              <span className="text-sm font-medium">Windmill Dynamos</span>
+            </div>
+            <div className="flex items-center gap-3 px-5 py-3 rounded-xl glass glow-box">
+              <Waves className="w-5 h-5 text-cyan-400" />
+              <span className="text-sm font-medium">Piezoelectric Sensors</span>
+            </div>
+            <div className="flex items-center gap-3 px-5 py-3 rounded-xl glass glow-box">
+              <Zap className="w-5 h-5 text-emerald-400" />
+              <span className="text-sm font-medium">Triboelectric Nanogenerators</span>
+            </div>
+          </div>
+
+          <motion.a
+            href="#windmill"
+            className="inline-flex items-center gap-2 text-muted-foreground hover:text-primary transition-colors"
+            animate={{ y: [0, 10, 0] }}
+            transition={{ duration: 2, repeat: Infinity }}
+            data-testid="link-explore"
+          >
+            <span className="text-sm">Explore Our Technology</span>
+            <ArrowDown className="w-4 h-4" />
+          </motion.a>
+        </motion.div>
+      </div>
+
+      <div className="absolute bottom-0 left-0 right-0 h-32 bg-gradient-to-t from-background to-transparent" />
+    </section>
+  );
+}
