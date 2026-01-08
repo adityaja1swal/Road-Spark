@@ -1,10 +1,12 @@
-import { Wind, Waves, Zap } from 'lucide-react';
+import { Wind, Waves, Zap, BatteryCharging, Lightbulb } from 'lucide-react';
 import Navigation from '@/components/Navigation';
 import Hero from '@/components/Hero';
 import SimulationSection from '@/components/SimulationSection';
 import WindmillSimulation from '@/components/simulations/WindmillSimulation';
 import PiezoelectricSimulation from '@/components/simulations/PiezoelectricSimulation';
 import TriboelectricSimulation from '@/components/simulations/TriboelectricSimulation';
+import WirelessChargingSimulation from '@/components/simulations/WirelessChargingSimulation';
+import StreetLightSimulation from '@/components/simulations/StreetLightSimulation';
 import TeamSection from '@/components/TeamSection';
 import Footer from '@/components/Footer';
 
@@ -64,6 +66,41 @@ export default function Home() {
         iconColor="text-emerald-400"
       >
         <TriboelectricSimulation />
+      </SimulationSection>
+
+      <SimulationSection
+        id="wireless"
+        title="Wireless Charging Lanes"
+        subtitle="Inductive Energy"
+        description="Insulated copper coils embedded in dedicated road lanes enable dynamic wireless charging. Electric vehicles receive power as they drive, extending range indefinitely on equipped highways."
+        physics={[
+          'Electromagnetic Induction: Alternating current in primary coil induces voltage in secondary',
+          'Resonant Coupling: Matched frequencies between coils maximize power transfer efficiency',
+          'Magnetic Field Shaping: Ferrite cores focus magnetic flux toward vehicle receiver',
+          'Lenz\'s Law: Induced current opposes flux change, enabling continuous energy flow',
+        ]}
+        icon={<BatteryCharging className="w-4 h-4" />}
+        iconColor="text-purple-400"
+        reversed
+      >
+        <WirelessChargingSimulation />
+      </SimulationSection>
+
+      <SimulationSection
+        id="streetlights"
+        title="Automatic Street Lighting"
+        subtitle="Smart Illumination"
+        description="Photoresistor sensors detect ambient light levels, automatically switching street lights on at dusk and off at dawn. The harvested road energy powers this intelligent lighting grid."
+        physics={[
+          'Photoelectric Effect: Photons release electrons in semiconductor materials',
+          'Variable Resistance: Light intensity inversely affects photoresistor conductivity',
+          'Threshold Switching: Comparator circuits trigger relays at calibrated lux levels',
+          'Feedback Control: Continuous monitoring adjusts brightness for optimal efficiency',
+        ]}
+        icon={<Lightbulb className="w-4 h-4" />}
+        iconColor="text-amber-400"
+      >
+        <StreetLightSimulation />
       </SimulationSection>
 
       <TeamSection />

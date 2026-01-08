@@ -19,6 +19,8 @@ export default function Navigation() {
     { href: '#windmill', label: 'Windmill' },
     { href: '#piezoelectric', label: 'Piezoelectric' },
     { href: '#triboelectric', label: 'Triboelectric' },
+    { href: '#wireless', label: 'Wireless' },
+    { href: '#streetlights', label: 'Lights' },
     { href: '#team', label: 'Team' },
   ];
 

@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { ArrowDown, Zap, Wind, Waves } from 'lucide-react';
+import { ArrowDown, Zap, Wind, Waves, BatteryCharging, Lightbulb } from 'lucide-react';
 import heroImage from '@assets/generated_images/futuristic_energy_highway_night.png';
 
 export default function Hero() {
@@ -46,18 +46,26 @@ export default function Hero() {
             through advanced windmill dynamos, piezoelectric sensors, and triboelectric nanogenerators.
           </p>
 
-          <div className="flex flex-wrap justify-center gap-4 mb-16">
-            <div className="flex items-center gap-3 px-5 py-3 rounded-xl glass glow-box">
-              <Wind className="w-5 h-5 text-primary" />
-              <span className="text-sm font-medium">Windmill Dynamos</span>
+          <div className="flex flex-wrap justify-center gap-3 mb-16">
+            <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl glass glow-box">
+              <Wind className="w-4 h-4 text-primary" />
+              <span className="text-xs font-medium">Windmill Dynamos</span>
             </div>
-            <div className="flex items-center gap-3 px-5 py-3 rounded-xl glass glow-box">
-              <Waves className="w-5 h-5 text-cyan-400" />
-              <span className="text-sm font-medium">Piezoelectric Sensors</span>
+            <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl glass glow-box">
+              <Waves className="w-4 h-4 text-cyan-400" />
+              <span className="text-xs font-medium">Piezoelectric</span>
             </div>
-            <div className="flex items-center gap-3 px-5 py-3 rounded-xl glass glow-box">
-              <Zap className="w-5 h-5 text-emerald-400" />
-              <span className="text-sm font-medium">Triboelectric Nanogenerators</span>
+            <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl glass glow-box">
+              <Zap className="w-4 h-4 text-emerald-400" />
+              <span className="text-xs font-medium">Triboelectric</span>
+            </div>
+            <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl glass glow-box">
+              <BatteryCharging className="w-4 h-4 text-purple-400" />
+              <span className="text-xs font-medium">Wireless Charging</span>
+            </div>
+            <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl glass glow-box">
+              <Lightbulb className="w-4 h-4 text-amber-400" />
+              <span className="text-xs font-medium">Smart Lights</span>
             </div>
           </div>
 
