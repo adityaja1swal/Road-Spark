@@ -30,6 +30,7 @@ interface CarState {
     speed: number;
     isEV: boolean;
     batteryLevel: number;
+    maxBattery: number;
     color: string;
     type: string;
 }
@@ -86,66 +87,82 @@ const UndergroundCoil = memo(function UndergroundCoil({ position, isActive, powe
     );
 });
 
-// Battery Indicator displayed above car
+// Battery Indicator displayed above car - stable positioning
 const BatteryIndicator = memo(function BatteryIndicator({ batteryLevel, isCharging }: { batteryLevel: number; isCharging: boolean }) {
     return (
-        <Html center distanceFactor={8}>
-            <div className="flex flex-col items-center gap-1" style={{ transform: 'translateY(-40px)' }}>
+        <Html
+            position={[0, 1.5, 0]}
+            center
+            distanceFactor={6}
+            occlude={false}
+            prepend
+            style={{
+                pointerEvents: 'none',
+                userSelect: 'none',
+                transform: 'translate3d(0,0,0)',
+                willChange: 'auto'
+            }}
+        >
+            <div className="flex flex-col items-center gap-1">
                 {/* Battery icon */}
                 <div
                     className="flex items-center gap-1 px-2 py-1 rounded-md backdrop-blur-sm"
                     style={{
                         background: 'rgba(15, 23, 42, 0.9)',
-                        border: `2px solid ${isCharging ? '#10b981' : batteryLevel > 70 ? '#10b981' : batteryLevel > 30 ? '#f59e0b' : '#ef4444'}`
+                        border: `2px solid ${isCharging ? '#10b981' : batteryLevel >= 60 ? '#10b981' : batteryLevel > 50 ? '#f59e0b' : '#ef4444'}`
                     }}
                 >
                     <Battery
                         size={14}
                         style={{
-                            color: isCharging ? '#10b981' : batteryLevel > 70 ? '#10b981' : batteryLevel > 30 ? '#f59e0b' : '#ef4444',
+                            color: isCharging ? '#10b981' : batteryLevel >= 60 ? '#10b981' : batteryLevel > 50 ? '#f59e0b' : '#ef4444',
                             fill: batteryLevel > 20 ? 'currentColor' : 'none'
                         }}
                     />
                     <span
                         className="text-xs font-bold"
                         style={{
-                            color: isCharging ? '#10b981' : batteryLevel > 70 ? '#10b981' : batteryLevel > 30 ? '#f59e0b' : '#ef4444'
+                            color: isCharging ? '#10b981' : batteryLevel >= 60 ? '#10b981' : batteryLevel > 50 ? '#f59e0b' : '#ef4444'
                         }}
                     >
                         {batteryLevel.toFixed(0)}%
                     </span>
                 </div>
-
-                {/* Charging indicator */}
-                {isCharging && (
-                    <div className="flex items-center gap-1 px-2 py-0.5 rounded-full" style={{ background: 'rgba(16, 185, 129, 0.2)' }}>
-                        <Zap size={10} style={{ color: '#10b981' }} />
-                        <span className="text-[10px] font-medium" style={{ color: '#10b981' }}>Charging</span>
-                    </div>
-                )}
             </div>
         </Html>
     );
 });
 
-// Charging Particle Effect for vehicles
+// Charging Particle Effect for vehicles - particles revolve around cars
 const ChargingParticles = memo(function ChargingParticles({ intensity = 1 }: { intensity?: number }) {
     const particlesRef = useRef<THREE.Points>(null);
     const particleCount = 200;
 
     const positions = useRef(new Float32Array(particleCount * 3));
     const colors = useRef(new Float32Array(particleCount * 3));
-    const velocities = useRef(new Float32Array(particleCount * 3));
     const sizes = useRef(new Float32Array(particleCount));
 
-    // Initialize particles
+    // Store initial orbital parameters for each particle
+    const orbitalData = useRef(new Float32Array(particleCount * 4)); // radius, angle, height, angularSpeed
+
+    // Initialize particles in orbital paths
     useEffect(() => {
         for (let i = 0; i < particleCount; i++) {
             const i3 = i * 3;
-            const radius = 1.2 + Math.random() * 0.8;
-            const angle = Math.random() * Math.PI * 2;
-            const height = -0.5 + Math.random() * 1.2;
+            const i4 = i * 4;
 
+            const radius = 0.6 + Math.random() * 1.0; // Orbital radius
+            const angle = Math.random() * Math.PI * 2; // Starting angle
+            const height = -0.3 + Math.random() * 1.0; // Height variation
+            const angularSpeed = 0.5 + Math.random() * 1.5; // Rotation speed (different for each particle)
+
+            // Store orbital parameters
+            orbitalData.current[i4] = radius;
+            orbitalData.current[i4 + 1] = angle;
+            orbitalData.current[i4 + 2] = height;
+            orbitalData.current[i4 + 3] = angularSpeed;
+
+            // Initial positions
             positions.current[i3] = Math.cos(angle) * radius;
             positions.current[i3 + 1] = height;
             positions.current[i3 + 2] = Math.sin(angle) * radius;
@@ -155,10 +172,6 @@ const ChargingParticles = memo(function ChargingParticles({ intensity = 1 }: { i
             colors.current[i3] = isBlue ? 0.1 : 0.2;      // R
             colors.current[i3 + 1] = isBlue ? 0.6 : 0.8;  // G
             colors.current[i3 + 2] = 0.9;                 // B
-
-            velocities.current[i3] = (Math.random() - 0.5) * 0.02;
-            velocities.current[i3 + 1] = 0.01 + Math.random() * 0.02;
-            velocities.current[i3 + 2] = (Math.random() - 0.5) * 0.02;
 
             sizes.current[i] = 0.04 + Math.random() * 0.06;
         }
@@ -172,23 +185,29 @@ const ChargingParticles = memo(function ChargingParticles({ intensity = 1 }: { i
 
             for (let i = 0; i < particleCount; i++) {
                 const i3 = i * 3;
+                const i4 = i * 4;
 
-                // Add some organic movement
-                const swirl = Math.sin(time * 0.5 + i * 0.1) * 0.01;
-                positionsArray[i3] += velocities.current[i3] + swirl;
-                positionsArray[i3 + 1] += velocities.current[i3 + 1];
-                positionsArray[i3 + 2] += velocities.current[i3 + 2] + swirl;
+                // Get orbital parameters
+                let radius = orbitalData.current[i4];
+                let angle = orbitalData.current[i4 + 1];
+                let height = orbitalData.current[i4 + 2];
+                const angularSpeed = orbitalData.current[i4 + 3];
 
-                // Reset particles that go too high or drift too far
-                if (positionsArray[i3 + 1] > 1.5 ||
-                    Math.sqrt(positionsArray[i3] ** 2 + positionsArray[i3 + 2] ** 2) > 2.5) {
+                // Update angle for orbital motion
+                angle += delta * angularSpeed;
+                orbitalData.current[i4 + 1] = angle;
 
-                    const radius = 1.2 + Math.random() * 0.8;
-                    const angle = Math.random() * Math.PI * 2;
-                    positionsArray[i3] = Math.cos(angle) * radius;
-                    positionsArray[i3 + 1] = -0.5;
-                    positionsArray[i3 + 2] = Math.sin(angle) * radius;
-                }
+                // Add slight radius pulsing for organic feel
+                const radiusPulse = Math.sin(time * 2 + i * 0.5) * 0.1;
+                const effectiveRadius = radius + radiusPulse;
+
+                // Calculate new position in orbit
+                positionsArray[i3] = Math.cos(angle) * effectiveRadius;
+                positionsArray[i3 + 2] = Math.sin(angle) * effectiveRadius;
+
+                // Add gentle vertical oscillation
+                const verticalWave = Math.sin(time * 1.5 + i * 0.3) * 0.15;
+                positionsArray[i3 + 1] = height + verticalWave;
             }
 
             positionAttribute.needsUpdate = true;
@@ -254,10 +273,8 @@ const EVAddons = memo(function EVAddons({ isCharging, chargingPower, batteryLeve
                 <meshStandardMaterial color="#10b981" emissive="#10b981" emissiveIntensity={0.3} />
             </mesh>
 
-            {/* Charging particles when vehicle is charging */}
-            {isCharging && chargingPower > 500 && (
-                <ChargingParticles intensity={chargingIntensity} />
-            )}
+            {/* Charging particles - always visible for EVs, intensity varies with charging */}
+            <ChargingParticles intensity={isCharging ? chargingIntensity : 0.3} />
 
             {/* Receiver coil under EV */}
             <group position={[0, -0.45, 0]}>
@@ -422,7 +439,8 @@ function PhysicsEngine({ params, onUpdate }: {
                         lane,
                         speed: params.vehicleSpeed / 3.6,
                         isEV,
-                        batteryLevel: isEV ? 30 + Math.random() * 40 : 0,
+                        batteryLevel: isEV ? 50 + Math.random() * 10 : 0, // Start at 50-60%
+                        maxBattery: isEV ? 60 + Math.random() * 5 : 0, // Fixed max per car: 60-65%
                         color,
                         type
                     }];
@@ -490,10 +508,10 @@ function PhysicsEngine({ params, onUpdate }: {
                     c.lane === car.lane && Math.abs(car.x - c.position) < COIL_SPACING / 2
                 );
                 if (nearbyCoil && nearbyCoil.power > 500) {
-                    const chargeRate = (nearbyCoil.power / 40000) * delta * 100;
+                    const chargeRate = (nearbyCoil.power / 150000) * delta * 100; // Changes over 2-3 seconds
                     return {
                         ...car,
-                        batteryLevel: Math.min(100, car.batteryLevel + chargeRate)
+                        batteryLevel: Math.min(car.maxBattery, car.batteryLevel + chargeRate)
                     };
                 }
             }
