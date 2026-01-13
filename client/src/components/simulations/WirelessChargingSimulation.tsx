@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect, memo } from 'react';
+import { useRef, useState, useEffect, memo, useMemo } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls, Environment, Html } from '@react-three/drei';
 import * as THREE from 'three';
@@ -36,135 +36,52 @@ interface CarState {
 
 interface CoilState {
     position: number;
-    lane: 0 | 1; // Add lane information
+    lane: 0 | 1;
     isActive: boolean;
     power: number;
 }
 
-// Underground Charging Coil
+// Underground Charging Coil - Faded and subtle
 const UndergroundCoil = memo(function UndergroundCoil({ position, isActive, power }: {
     position: [number, number, number];
     isActive: boolean;
     power: number;
 }) {
-    const coilRef = useRef<THREE.Group>(null);
-    const glowRef = useRef<THREE.Mesh>(null);
-    const fieldRef = useRef<THREE.Mesh>(null);
-    const phase = useRef(0);
-    const frameCount = useRef(0);
-
-    // Optimize: Update less frequently
-    useFrame((state, delta) => {
-        frameCount.current++;
-        if (coilRef.current) {
-            phase.current += delta * RESONANT_FREQUENCY * 0.08;
-            if (isActive && frameCount.current % 2 === 0) {
-                const pulseScale = 1 + Math.sin(phase.current) * 0.06;
-                coilRef.current.scale.set(pulseScale, 1, pulseScale);
-            }
-        }
-
-        // Update materials less frequently
-        if (frameCount.current % 3 === 0) {
-            if (glowRef.current) {
-                const material = glowRef.current.material as THREE.MeshBasicMaterial;
-                material.opacity = isActive ? 0.4 + (power / 12000) * 0.4 : 0.1;
-            }
-
-            if (fieldRef.current) {
-                const material = fieldRef.current.material as THREE.MeshBasicMaterial;
-                material.opacity = isActive ? 0.25 + (power / 15000) * 0.25 : 0.05;
-            }
-        }
-
-        if (fieldRef.current) {
-            fieldRef.current.rotation.y += delta * 2;
-        }
-    });
-
     return (
         <group position={position}>
-            {/* Ferrite core base */}
-            <mesh position={[0, -0.08, 0]}>
+            {/* Ferrite core base - made more subtle */}
+            <mesh position={[0, -0.08, 0]} renderOrder={1}>
                 <cylinderGeometry args={[0.85, 0.85, 0.12, 6]} />
                 <meshStandardMaterial
-                    color="#2d3748"
-                    metalness={0.6}
-                    roughness={0.4}
+                    color="#1f2937"
+                    metalness={0.4}
+                    roughness={0.7}
+                    transparent
+                    opacity={0.6}
+                    side={THREE.DoubleSide}
+                    depthWrite={false}
                 />
             </mesh>
 
-            {/* Copper coil windings */}
-            <group ref={coilRef} position={[0, 0, 0]}>
-                {Array.from({ length: 10 }).map((_, i) => {
+            {/* Faded copper coil windings - visible from all angles */}
+            <group position={[0, 0, 0]}>
+                {Array.from({ length: 8 }).map((_, i) => {
                     const radius = 0.75 - (i * 0.055);
+                    const opacity = 0.5; // Increased opacity for better visibility
                     return (
-                        <mesh key={i} position={[0, -0.02 + i * 0.008, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                        <mesh key={i} position={[0, -0.02 + i * 0.008, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
                             <torusGeometry args={[radius, 0.022, 8, 32]} />
-                            <meshStandardMaterial
-                                color="#d97706"
-                                metalness={0.95}
-                                roughness={0.05}
-                                emissive={isActive ? "#d97706" : "#b45309"}
-                                emissiveIntensity={isActive ? 0.3 + (power / 40000) : 0.1}
+                            <meshBasicMaterial
+                                color="#b45309"
+                                transparent
+                                opacity={opacity}
+                                side={THREE.DoubleSide}
+                                depthWrite={false}
                             />
                         </mesh>
                     );
                 })}
             </group>
-
-            {/* Glow effect beneath road */}
-            <mesh ref={glowRef} position={[0, 0, 0]}>
-                <cylinderGeometry args={[0.9, 0.9, 0.15, 32]} />
-                <meshBasicMaterial
-                    color="#22d3ee"
-                    transparent
-                    opacity={0.1}
-                    side={THREE.DoubleSide}
-                />
-            </mesh>
-
-            {/* Magnetic field visualization rising up */}
-            <mesh ref={fieldRef} position={[0, 0.4, 0]}>
-                <cylinderGeometry args={[1.2, 0.8, 0.8, 32, 1, true]} />
-                <meshBasicMaterial
-                    color="#22d3ee"
-                    transparent
-                    opacity={0.05}
-                    side={THREE.DoubleSide}
-                />
-            </mesh>
-
-            {/* Energy beam when active */}
-            {isActive && power > 1000 && (
-                <group>
-                    {[0, 60, 120, 180, 240, 300].map((angle, i) => (
-                        <mesh
-                            key={i}
-                            position={[
-                                Math.cos((angle * Math.PI) / 180) * 0.3,
-                                0.25,
-                                Math.sin((angle * Math.PI) / 180) * 0.3
-                            ]}
-                            rotation={[0, (angle * Math.PI) / 180, 0]}
-                        >
-                            <boxGeometry args={[0.015, 0.5, 0.015]} />
-                            <meshBasicMaterial
-                                color="#22d3ee"
-                                transparent
-                                opacity={0.6}
-                            />
-                        </mesh>
-                    ))}
-                    <pointLight
-                        position={[0, 0.3, 0]}
-                        intensity={power / 3000}
-                        color="#22d3ee"
-                        distance={3}
-                        decay={2}
-                    />
-                </group>
-            )}
         </group>
     );
 });
@@ -211,90 +128,167 @@ const BatteryIndicator = memo(function BatteryIndicator({ batteryLevel, isChargi
     );
 });
 
-// EV Components (Receiver Coil, Battery Status) to be attached to the Car
+// Charging Particle Effect for vehicles
+const ChargingParticles = memo(function ChargingParticles({ intensity = 1 }: { intensity?: number }) {
+    const particlesRef = useRef<THREE.Points>(null);
+    const particleCount = 200;
+
+    const positions = useRef(new Float32Array(particleCount * 3));
+    const colors = useRef(new Float32Array(particleCount * 3));
+    const velocities = useRef(new Float32Array(particleCount * 3));
+    const sizes = useRef(new Float32Array(particleCount));
+
+    // Initialize particles
+    useEffect(() => {
+        for (let i = 0; i < particleCount; i++) {
+            const i3 = i * 3;
+            const radius = 1.2 + Math.random() * 0.8;
+            const angle = Math.random() * Math.PI * 2;
+            const height = -0.5 + Math.random() * 1.2;
+
+            positions.current[i3] = Math.cos(angle) * radius;
+            positions.current[i3 + 1] = height;
+            positions.current[i3 + 2] = Math.sin(angle) * radius;
+
+            // Electric blue to cyan colors
+            const isBlue = Math.random() > 0.5;
+            colors.current[i3] = isBlue ? 0.1 : 0.2;      // R
+            colors.current[i3 + 1] = isBlue ? 0.6 : 0.8;  // G
+            colors.current[i3 + 2] = 0.9;                 // B
+
+            velocities.current[i3] = (Math.random() - 0.5) * 0.02;
+            velocities.current[i3 + 1] = 0.01 + Math.random() * 0.02;
+            velocities.current[i3 + 2] = (Math.random() - 0.5) * 0.02;
+
+            sizes.current[i] = 0.04 + Math.random() * 0.06;
+        }
+    }, []);
+
+    useFrame((state, delta) => {
+        if (particlesRef.current) {
+            const positionAttribute = particlesRef.current.geometry.attributes.position;
+            const positionsArray = positionAttribute.array as Float32Array;
+            const time = state.clock.elapsedTime;
+
+            for (let i = 0; i < particleCount; i++) {
+                const i3 = i * 3;
+
+                // Add some organic movement
+                const swirl = Math.sin(time * 0.5 + i * 0.1) * 0.01;
+                positionsArray[i3] += velocities.current[i3] + swirl;
+                positionsArray[i3 + 1] += velocities.current[i3 + 1];
+                positionsArray[i3 + 2] += velocities.current[i3 + 2] + swirl;
+
+                // Reset particles that go too high or drift too far
+                if (positionsArray[i3 + 1] > 1.5 ||
+                    Math.sqrt(positionsArray[i3] ** 2 + positionsArray[i3 + 2] ** 2) > 2.5) {
+
+                    const radius = 1.2 + Math.random() * 0.8;
+                    const angle = Math.random() * Math.PI * 2;
+                    positionsArray[i3] = Math.cos(angle) * radius;
+                    positionsArray[i3 + 1] = -0.5;
+                    positionsArray[i3 + 2] = Math.sin(angle) * radius;
+                }
+            }
+
+            positionAttribute.needsUpdate = true;
+
+            // Pulsing size based on intensity
+            const sizeAttribute = particlesRef.current.geometry.attributes.size;
+            if (sizeAttribute) {
+                const sizesArray = sizeAttribute.array as Float32Array;
+                const pulse = Math.sin(time * 3) * 0.5 + 0.5;
+                for (let i = 0; i < particleCount; i++) {
+                    sizesArray[i] = sizes.current[i] * (0.8 + pulse * 0.4 * intensity);
+                }
+                sizeAttribute.needsUpdate = true;
+            }
+        }
+    });
+
+    return (
+        <points ref={particlesRef}>
+            <bufferGeometry>
+                <primitive
+                    attach="attributes-position"
+                    object={new THREE.BufferAttribute(positions.current, 3)}
+                />
+                <primitive
+                    attach="attributes-color"
+                    object={new THREE.BufferAttribute(colors.current, 3)}
+                />
+                <primitive
+                    attach="attributes-size"
+                    object={new THREE.BufferAttribute(sizes.current, 1)}
+                />
+            </bufferGeometry>
+            <pointsMaterial
+                size={0.08}
+                vertexColors
+                transparent
+                opacity={0.7}
+                sizeAttenuation
+                blending={THREE.AdditiveBlending}
+            />
+        </points>
+    );
+});
+
+// Simplified EV Components without animations
 const EVAddons = memo(function EVAddons({ isCharging, chargingPower, batteryLevel }: {
     isCharging: boolean;
     chargingPower: number;
     batteryLevel: number;
 }) {
-    const receiverCoilRef = useRef<THREE.Group>(null);
-    const energyWaveRefs = useRef<(THREE.Mesh | null)[]>([]);
-
-    useFrame((state) => {
-        if (receiverCoilRef.current && isCharging) {
-            const phase = state.clock.elapsedTime * 10;
-            receiverCoilRef.current.rotation.y = Math.sin(phase) * 0.1;
-        }
-
-        if (isCharging && chargingPower > 1000) {
-            energyWaveRefs.current.forEach((ring, idx) => {
-                if (ring) {
-                    const time = state.clock.elapsedTime;
-                    const offset = idx * 0.3;
-                    const pulse = Math.sin(time * 2 + offset) * 0.5 + 0.5;
-                    const scale = 1 + pulse * 0.1;
-                    ring.scale.set(scale, scale, 1);
-
-                    const material = ring.material as THREE.MeshBasicMaterial;
-                    material.opacity = Math.max(0, (0.15 - idx * 0.05) * (0.5 + pulse * 0.5));
-                }
-            });
-        }
-    });
+    const chargingIntensity = Math.min(chargingPower / 5000, 1.5);
 
     return (
         <group>
-            {/* EV Badge on side */}
-            <mesh position={[0, 0.15, 0.43]}>
-                <boxGeometry args={[0.3, 0.12, 0.02]} />
-                <meshStandardMaterial color="#10b981" emissive="#10b981" emissiveIntensity={0.5} />
+            {/* EV Badge */}
+            <mesh position={[0.4, 0.15, 0.43]}>
+                <boxGeometry args={[0.25, 0.1, 0.01]} />
+                <meshStandardMaterial color="#10b981" emissive="#10b981" emissiveIntensity={0.3} />
             </mesh>
-            <mesh position={[0, 0.15, -0.43]}>
-                <boxGeometry args={[0.3, 0.12, 0.02]} />
-                <meshStandardMaterial color="#10b981" emissive="#10b981" emissiveIntensity={0.5} />
+            <mesh position={[-0.4, 0.15, -0.43]}>
+                <boxGeometry args={[0.25, 0.1, 0.01]} />
+                <meshStandardMaterial color="#10b981" emissive="#10b981" emissiveIntensity={0.3} />
             </mesh>
 
+            {/* Charging particles when vehicle is charging */}
+            {isCharging && chargingPower > 500 && (
+                <ChargingParticles intensity={chargingIntensity} />
+            )}
+
             {/* Receiver coil under EV */}
-            <group ref={receiverCoilRef} position={[0, -0.45, 0]}>
+            <group position={[0, -0.45, 0]}>
                 <mesh position={[0, 0.02, 0]}>
-                    <boxGeometry args={[1.2, 0.03, 0.65]} />
-                    <meshStandardMaterial color="#1f2937" metalness={0.5} roughness={0.5} />
+                    <boxGeometry args={[1.2, 0.02, 0.65]} />
+                    <meshStandardMaterial
+                        color="#374151"
+                        metalness={0.3}
+                        roughness={0.7}
+                        transparent
+                        opacity={0.6}
+                    />
                 </mesh>
-                {Array.from({ length: 6 }).map((_, i) => {
+
+                {Array.from({ length: 4 }).map((_, i) => {
                     const radius = 0.52 - (i * 0.055);
                     return (
-                        <mesh key={i} position={[0, -i * 0.009, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-                            <torusGeometry args={[radius, 0.014, 6, 24]} />
+                        <mesh key={i} position={[0, -i * 0.008, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                            <torusGeometry args={[radius, 0.012, 6, 24]} />
                             <meshStandardMaterial
-                                color="#d97706"
-                                metalness={0.95}
-                                roughness={0.05}
-                                emissive={isCharging ? "#22d3ee" : "#b45309"}
-                                emissiveIntensity={isCharging ? 0.15 : 0.08}
+                                color="#b45309"
+                                metalness={0.7}
+                                roughness={0.3}
+                                emissive="#b45309"
+                                emissiveIntensity={0.05}
+                                transparent
+                                opacity={0.5}
                             />
                         </mesh>
                     );
                 })}
-                {isCharging && chargingPower > 1000 && (
-                    <group position={[0, 0, 0]}>
-                        {[0.6, 0.9, 1.2].map((radius, idx) => (
-                            <mesh
-                                key={idx}
-                                ref={(el) => (energyWaveRefs.current[idx] = el)}
-                                position={[0, -0.2, 0]}
-                                rotation={[-Math.PI / 2, 0, 0]}
-                            >
-                                <ringGeometry args={[radius - 0.05, radius, 32]} />
-                                <meshBasicMaterial
-                                    color="#22d3ee"
-                                    transparent
-                                    opacity={Math.max(0, 0.15 - idx * 0.05)}
-                                    side={THREE.DoubleSide}
-                                />
-                            </mesh>
-                        ))}
-                    </group>
-                )}
             </group>
 
             {/* Battery Indicator */}
@@ -307,7 +301,7 @@ const EVAddons = memo(function EVAddons({ isCharging, chargingPower, batteryLeve
 const Road = memo(function Road() {
     return (
         <group position={[0, -0.5, 0]}>
-            {/* Main road surface - semi-transparent to see underground */}
+            {/* Main road surface - more transparent to better see underground */}
             <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
                 <planeGeometry args={[ROAD_LENGTH, ROAD_WIDTH]} />
                 <meshStandardMaterial
@@ -315,7 +309,7 @@ const Road = memo(function Road() {
                     roughness={0.9}
                     metalness={0.1}
                     transparent
-                    opacity={0.7}
+                    opacity={0.8}
                 />
             </mesh>
 
@@ -330,13 +324,15 @@ const Road = memo(function Road() {
                 );
             })}
 
-            {/* Underground visualization layer */}
-            <mesh position={[0, -0.15, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            {/* Underground visualization layer - show coils better */}
+            <mesh position={[0, -0.2, 0]} rotation={[-Math.PI / 2, 0, 0]}>
                 <planeGeometry args={[ROAD_LENGTH, ROAD_WIDTH]} />
                 <meshStandardMaterial
-                    color="#1e293b"
+                    color="#0f172a"
                     roughness={0.95}
                     metalness={0.05}
+                    transparent
+                    opacity={0.7}
                 />
             </mesh>
 
@@ -384,7 +380,6 @@ function PhysicsEngine({ params, onUpdate }: {
 
         for (let i = 0; i < numCoils; i++) {
             const position = -ROAD_LENGTH / 2 + (i + 0.5) * COIL_SPACING;
-            // Add coils for both lanes
             initialCoils.push({
                 position,
                 lane: 0,
@@ -457,7 +452,7 @@ function PhysicsEngine({ params, onUpdate }: {
             let totalPower = 0;
 
             carsRef.current.forEach(car => {
-                if (car.isEV && car.lane === coil.lane) { // Only charge if car is in same lane as coil
+                if (car.isEV && car.lane === coil.lane) {
                     const distance = Math.abs(car.x - coil.position);
                     if (distance < COIL_SPACING / 2) {
                         isActive = true;
@@ -488,15 +483,13 @@ function PhysicsEngine({ params, onUpdate }: {
         setCoils(updatedCoils);
         coilsRef.current = updatedCoils;
 
-        // Update EV battery levels - increased rate to ensure 1% minimum gain
+        // Update EV battery levels
         setCars(prev => prev.map(car => {
             if (car.isEV) {
                 const nearbyCoil = updatedCoils.find(c =>
                     c.lane === car.lane && Math.abs(car.x - c.position) < COIL_SPACING / 2
                 );
-                if (nearbyCoil && nearbyCoil.power > 1000) {
-                    // Increased charging rate - average road traversal time ~60s at 60km/h
-                    // This ensures approximately 1-2% battery gain during road time
+                if (nearbyCoil && nearbyCoil.power > 500) {
                     const chargeRate = (nearbyCoil.power / 40000) * delta * 100;
                     return {
                         ...car,
@@ -548,37 +541,40 @@ function PhysicsEngine({ params, onUpdate }: {
         <>
             <Road />
 
-            {/* Underground coils - positioned in both lanes */}
+            {/* Underground coils - positioned in both lanes, visible from all angles */}
             {coils.map((coil, i) => {
                 const laneZ = coil.lane === 0 ? -ROAD_WIDTH / 4 : ROAD_WIDTH / 4;
                 return (
                     <UndergroundCoil
                         key={i}
-                        position={[coil.position, -0.58, laneZ]}
+                        position={[coil.position, -0.52, laneZ]}
                         isActive={coil.isActive}
                         power={coil.power}
                     />
                 );
             })}
 
-            {/* Vehicles (EVs and regular) */}
+            {/* Vehicles (EVs and regular) - render on top */}
             {cars.map(car => (
-                <Car
-                    key={car.id}
-                    id={car.id}
-                    x={car.x}
-                    lane={car.lane}
-                    speedKmh={params.vehicleSpeed}
-                    type={car.type}
-                    color={car.color}
-                    position={[car.x, -0.5, car.lane === 0 ? -ROAD_WIDTH / 4 : ROAD_WIDTH / 4]}
-                >
-                    <EVAddons
-                        isCharging={isCarCharging(car)}
-                        chargingPower={getCarChargingPower(car)}
-                        batteryLevel={car.batteryLevel}
-                    />
-                </Car>
+                <group key={car.id} renderOrder={10}>
+                    <Car
+                        id={car.id}
+                        x={car.x}
+                        lane={car.lane}
+                        speedKmh={params.vehicleSpeed}
+                        type={car.type}
+                        color={car.color}
+                        position={[car.x, -0.5, car.lane === 0 ? -ROAD_WIDTH / 4 : ROAD_WIDTH / 4]}
+                    >
+                        {car.isEV && (
+                            <EVAddons
+                                isCharging={isCarCharging(car)}
+                                chargingPower={getCarChargingPower(car)}
+                                batteryLevel={car.batteryLevel}
+                            />
+                        )}
+                    </Car>
+                </group>
             ))}
         </>
     );
