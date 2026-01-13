@@ -2,6 +2,7 @@ import { Wind, Waves, Zap, BatteryCharging, Lightbulb } from 'lucide-react';
 import Navigation from '@/components/Navigation';
 import Hero from '@/components/Hero';
 import SimulationSection from '@/components/SimulationSection';
+import LazySimulation from '@/components/LazySimulation';
 import WindmillSimulation from '@/components/simulations/WindmillSimulation';
 import PiezoelectricSimulation from '@/components/simulations/PiezoelectricSimulation';
 import TriboelectricSimulation from '@/components/simulations/TriboelectricSimulation';
@@ -30,7 +31,9 @@ export default function Home() {
         icon={<Wind className="w-4 h-4" />}
         iconColor="text-primary"
       >
-        <WindmillSimulation />
+        <LazySimulation>
+          <WindmillSimulation />
+        </LazySimulation>
       </SimulationSection>
 
       <SimulationSection
@@ -48,7 +51,9 @@ export default function Home() {
         iconColor="text-cyan-400"
         reversed
       >
-        <PiezoelectricSimulation />
+        <LazySimulation>
+          <PiezoelectricSimulation />
+        </LazySimulation>
       </SimulationSection>
 
       <SimulationSection
@@ -65,7 +70,9 @@ export default function Home() {
         icon={<Zap className="w-4 h-4" />}
         iconColor="text-emerald-400"
       >
-        <TriboelectricSimulation />
+        <LazySimulation>
+          <TriboelectricSimulation />
+        </LazySimulation>
       </SimulationSection>
 
       <SimulationSection
@@ -83,7 +90,9 @@ export default function Home() {
         iconColor="text-purple-400"
         reversed
       >
-        <WirelessChargingSimulation />
+        <LazySimulation>
+          <WirelessChargingSimulation />
+        </LazySimulation>
       </SimulationSection>
 
       <SimulationSection
@@ -100,7 +109,9 @@ export default function Home() {
         icon={<Lightbulb className="w-4 h-4" />}
         iconColor="text-amber-400"
       >
-        <StreetLightSimulation />
+        <LazySimulation>
+          <StreetLightSimulation />
+        </LazySimulation>
       </SimulationSection>
 
       <TeamSection />

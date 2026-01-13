@@ -1,183 +1,713 @@
-import { useRef, useState, useMemo } from 'react';
+import { useRef, useState, useMemo, useEffect } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { OrbitControls, Environment } from '@react-three/drei';
+import { OrbitControls, PerspectiveCamera, Environment } from '@react-three/drei';
 import * as THREE from 'three';
+import { Card } from '@/components/ui/card';
+import { Slider } from '@/components/ui/slider';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Activity } from 'lucide-react';
+import { Car, VEHICLE_TYPES } from '@/components/VehicleModels';
 
-function PiezoSensor({ position, isActive }: { position: [number, number, number]; isActive: boolean }) {
-  const meshRef = useRef<THREE.Mesh>(null);
-  const glowRef = useRef<THREE.Mesh>(null);
+// --- CINEMATIC CONSTANTS ---
+const ROAD_LENGTH = 40;
+const ROAD_WIDTH = 6;
+const SENSOR_DEPTH = 0.5;
 
-  useFrame(() => {
-    if (glowRef.current) {
-      glowRef.current.scale.setScalar(isActive ? 1.5 : 1);
-      (glowRef.current.material as THREE.MeshStandardMaterial).emissiveIntensity = isActive ? 0.8 : 0.1;
-    }
-    if (meshRef.current) {
-      meshRef.current.position.y = isActive ? -0.02 : 0;
-    }
-  });
-
-  return (
-    <group position={position}>
-      <mesh ref={meshRef}>
-        <boxGeometry args={[0.4, 0.08, 0.4]} />
-        <meshStandardMaterial 
-          color={isActive ? '#0ea5e9' : '#334155'} 
-          metalness={0.7} 
-          roughness={0.3}
-        />
-      </mesh>
-      <mesh ref={glowRef} position={[0, 0.05, 0]}>
-        <boxGeometry args={[0.35, 0.02, 0.35]} />
-        <meshStandardMaterial 
-          color="#0ea5e9" 
-          emissive="#0ea5e9" 
-          emissiveIntensity={0.1}
-          transparent
-          opacity={0.8}
-        />
-      </mesh>
-    </group>
-  );
+// --- MATERIAL PROPERTIES ---
+interface MaterialProperties {
+    name: string;
+    d33: number;
+    g33: number;
+    stiffness: number;
+    dielectric: number;
+    color: THREE.Color;
+    emissiveColor: THREE.Color;
+    particleColor: THREE.Color;
 }
 
-function Road() {
-  return (
-    <group>
-      <mesh position={[0, -0.1, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[8, 4]} />
-        <meshStandardMaterial color="#1e293b" metalness={0.3} roughness={0.9} />
-      </mesh>
-      <mesh position={[0, -0.09, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[0.1, 3]} />
-        <meshStandardMaterial color="#fbbf24" />
-      </mesh>
-    </group>
-  );
-}
-
-function MovingCar({ onSensorTrigger }: { onSensorTrigger: (index: number) => void }) {
-  const carRef = useRef<THREE.Group>(null);
-  const lastSensor = useRef(-1);
-
-  useFrame(() => {
-    if (carRef.current) {
-      carRef.current.position.x += 0.04;
-      if (carRef.current.position.x > 4) {
-        carRef.current.position.x = -4;
-        lastSensor.current = -1;
-      }
-
-      const sensorPositions = [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5];
-      const carX = carRef.current.position.x;
-      
-      sensorPositions.forEach((sensorX, index) => {
-        if (Math.abs(carX - sensorX) < 0.3 && lastSensor.current !== index) {
-          lastSensor.current = index;
-          onSensorTrigger(index);
-        }
-      });
+const MATERIALS: Record<string, MaterialProperties> = {
+    PZT: {
+        name: 'PZT (Lead Zirconate Titanate)',
+        d33: 350e-12,
+        g33: 25e-3,
+        stiffness: 60e9,
+        dielectric: 1500,
+        color: new THREE.Color('#3b82f6'),
+        emissiveColor: new THREE.Color('#60a5fa'),
+        particleColor: new THREE.Color('#22d3ee')
+    },
+    Quartz: {
+        name: 'Quartz',
+        d33: 2.3e-12,
+        g33: 50e-3,
+        stiffness: 72e9,
+        dielectric: 4.5,
+        color: new THREE.Color('#f472b6'),
+        emissiveColor: new THREE.Color('#fbcfe8'),
+        particleColor: new THREE.Color('#ec4899')
     }
-  });
+};
 
-  return (
-    <group ref={carRef} position={[-4, 0.2, 0.8]}>
-      <mesh>
-        <boxGeometry args={[1, 0.3, 0.5]} />
-        <meshStandardMaterial color="#475569" metalness={0.8} roughness={0.2} />
-      </mesh>
-      <mesh position={[0.1, 0.2, 0]}>
-        <boxGeometry args={[0.5, 0.25, 0.45]} />
-        <meshStandardMaterial color="#334155" metalness={0.9} roughness={0.1} />
-      </mesh>
-      {[[-0.3, -0.15, 0.25], [-0.3, -0.15, -0.25], [0.3, -0.15, 0.25], [0.3, -0.15, -0.25]].map((pos, i) => (
-        <mesh key={i} position={pos as [number, number, number]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.1, 0.1, 0.08, 16]} />
-          <meshStandardMaterial color="#0f172a" />
-        </mesh>
-      ))}
-    </group>
-  );
+interface SimulationParams {
+    material: keyof typeof MATERIALS;
+    vehicleSpeed: number;
+    trafficDensity: number;
+    sensorDensity: number; // Sensors per 10 meters
 }
 
-function EnergyBeam({ sensorIndex, active }: { sensorIndex: number; active: boolean }) {
-  const beamRef = useRef<THREE.Mesh>(null);
-  const sensorPositions = [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5];
-
-  useFrame(() => {
-    if (beamRef.current) {
-      beamRef.current.scale.y = active ? 2 : 0;
-      (beamRef.current.material as THREE.MeshStandardMaterial).opacity = active ? 0.6 : 0;
-    }
-  });
-
-  return (
-    <mesh ref={beamRef} position={[sensorPositions[sensorIndex], 0.5, 0]}>
-      <cylinderGeometry args={[0.05, 0.15, 1, 8]} />
-      <meshStandardMaterial color="#0ea5e9" transparent opacity={0} emissive="#0ea5e9" emissiveIntensity={2} />
-    </mesh>
-  );
+interface TelemetryData {
+    time: number;
+    voltage: number;
+    power: number;
+    energy: number;
 }
 
-export default function PiezoelectricSimulation() {
-  const [activeSensors, setActiveSensors] = useState<boolean[]>([false, false, false, false, false, false]);
-  const [totalEnergy, setTotalEnergy] = useState(0);
+// --- CHARGE PARTICLES ---
+function ChargeParticles({
+    position,
+    stress,
+    material
+}: {
+    position: [number, number, number];
+    stress: number;
+    material: MaterialProperties;
+}) {
+    const particlesRef = useRef<THREE.Group>(null);
+    const particleCount = 20;
 
-  const handleSensorTrigger = (index: number) => {
-    setActiveSensors(prev => {
-      const newState = [...prev];
-      newState[index] = true;
-      return newState;
+    useFrame((state) => {
+        if (!particlesRef.current || stress < 0.01) return;
+
+        particlesRef.current.children.forEach((child, i) => {
+            const mesh = child as THREE.Mesh;
+            const mat = mesh.material as THREE.MeshBasicMaterial;
+
+            // Smooth particle drift along polarization axis
+            const drift = Math.sin(state.clock.elapsedTime * 2 + i) * stress * 0.1;
+            const isPositive = i % 2 === 0;
+            mesh.position.y = (isPositive ? 1 : -1) * drift;
+
+            // Pulsing opacity with exponential easing
+            const pulse = Math.pow(Math.sin(state.clock.elapsedTime * 3 + i), 2);
+            mat.opacity = stress * pulse * 0.8;
+        });
     });
-    setTotalEnergy(prev => prev + 0.05);
 
-    setTimeout(() => {
-      setActiveSensors(prev => {
-        const newState = [...prev];
-        newState[index] = false;
-        return newState;
-      });
-    }, 200);
-  };
+    return (
+        <group ref={particlesRef} position={position}>
+            {Array.from({ length: particleCount }).map((_, i) => {
+                const isPositive = i % 2 === 0;
+                const angle = (i / particleCount) * Math.PI * 2;
+                const radius = 0.1;
 
-  const sensorPositions: [number, number, number][] = useMemo(() => 
-    [[-2.5, 0, 0], [-1.5, 0, 0], [-0.5, 0, 0], [0.5, 0, 0], [1.5, 0, 0], [2.5, 0, 0]], 
-  []);
+                return (
+                    <mesh
+                        key={i}
+                        position={[
+                            Math.cos(angle) * radius,
+                            0,
+                            Math.sin(angle) * radius
+                        ]}
+                    >
+                        <sphereGeometry args={[0.01, 8, 8]} />
+                        <meshBasicMaterial
+                            color={isPositive ? '#22d3ee' : '#f43f5e'}
+                            transparent
+                            opacity={0}
+                        />
+                    </mesh>
+                );
+            })}
+        </group>
+    );
+}
 
-  return (
-    <div className="w-full h-[400px] rounded-2xl overflow-hidden glass glow-box relative">
-      <Canvas camera={{ position: [0, 4, 6], fov: 50 }}>
-        <ambientLight intensity={0.3} />
-        <directionalLight position={[5, 5, 5]} intensity={1} />
-        <pointLight position={[0, 3, 0]} intensity={0.5} color="#0ea5e9" />
+// --- ENERGY FLOW PARTICLES ---
+function EnergyFlowPath({
+    start,
+    end,
+    active
+}: {
+    start: [number, number, number];
+    end: [number, number, number];
+    active: boolean;
+}) {
+    const pathRef = useRef<THREE.Group>(null);
+    const particleCountRef = useRef(10);
 
-        <Road />
-        
-        {sensorPositions.map((pos, i) => (
-          <PiezoSensor key={i} position={pos} isActive={activeSensors[i]} />
-        ))}
+    useFrame((state, delta) => {
+        if (!pathRef.current || !active) return;
 
-        {activeSensors.map((active, i) => (
-          <EnergyBeam key={i} sensorIndex={i} active={active} />
-        ))}
+        pathRef.current.children.forEach((child, i) => {
+            const mesh = child as THREE.Mesh;
+            const progress = (state.clock.elapsedTime * 0.5 + i * 0.1) % 1;
 
-        <MovingCar onSensorTrigger={handleSensorTrigger} />
+            // Curved spline path
+            const curve = new THREE.CubicBezierCurve3(
+                new THREE.Vector3(...start),
+                new THREE.Vector3(start[0], start[1] + 2, start[2]),
+                new THREE.Vector3(end[0], end[1] + 2, end[2]),
+                new THREE.Vector3(...end)
+            );
 
-        <OrbitControls enableZoom={false} enablePan={false} maxPolarAngle={Math.PI / 2.5} />
-        <Environment preset="night" />
-      </Canvas>
+            const point = curve.getPoint(progress);
+            mesh.position.copy(point);
 
-      <div className="absolute top-4 right-4 px-3 py-1.5 rounded-lg glass">
-        <span className="text-xs font-mono text-cyan-400">
-          Energy: {totalEnergy.toFixed(2)} kWh
-        </span>
-      </div>
+            // Color shift from blue to green
+            const mat = mesh.material as THREE.MeshBasicMaterial;
+            mat.color.lerpColors(
+                new THREE.Color('#3b82f6'),
+                new THREE.Color('#22c55e'),
+                progress
+            );
 
-      <div className="absolute bottom-4 left-4 px-3 py-1.5 rounded-lg glass">
-        <span className="text-xs text-muted-foreground">
-          Sensors pulse as vehicle passes
-        </span>
-      </div>
-    </div>
-  );
+            // Motion blur effect through opacity
+            mat.opacity = Math.sin(progress * Math.PI) * 0.8;
+        });
+    });
+
+    return (
+        <group ref={pathRef}>
+            {active && Array.from({ length: particleCountRef.current }).map((_, i) => (
+                <mesh key={i}>
+                    <sphereGeometry args={[0.05, 8, 8]} />
+                    <meshBasicMaterial transparent opacity={0} />
+                </mesh>
+            ))}
+        </group>
+    );
+}
+
+// --- PIEZOELECTRIC SENSOR STRIP ---
+function PiezoSensor({
+    position,
+    stress,
+    material,
+    showParticles
+}: {
+    position: [number, number, number];
+    stress: number;
+    material: MaterialProperties;
+    showParticles: boolean;
+}) {
+    const meshRef = useRef<THREE.Mesh>(null);
+    const glowRef = useRef<THREE.Mesh>(null);
+    const deformationRef = useRef(0);
+
+    useFrame((state, delta) => {
+        if (!meshRef.current || !glowRef.current) return;
+
+        // Smooth sinusoidal deformation
+        const targetDeformation = stress * 0.15;
+        deformationRef.current += (targetDeformation - deformationRef.current) * delta * 8;
+
+        const scaleY = 1 - deformationRef.current;
+        meshRef.current.scale.setY(scaleY);
+
+        // Soft emissive bloom
+        const mat = glowRef.current.material as THREE.MeshStandardMaterial;
+        const targetIntensity = stress * 3;
+        const currentIntensity = mat.emissiveIntensity;
+        mat.emissiveIntensity += (targetIntensity - currentIntensity) * delta * 5;
+
+        // Gentle opacity pulse
+        mat.opacity = 0.3 + Math.sin(state.clock.elapsedTime * 2) * 0.1 + stress * 0.4;
+    });
+
+    return (
+        <group position={position}>
+            {/* Crystal structure - always visible, glows bright when compressed */}
+            <mesh ref={meshRef} renderOrder={1}>
+                <boxGeometry args={[1.0, 0.12, 1.0]} />
+                <meshStandardMaterial
+                    color={stress > 0.1 ? material.emissiveColor : material.color}
+                    transparent
+                    opacity={0.95}
+                    metalness={0.4}
+                    roughness={0.15}
+                    envMapIntensity={0.8}
+                    emissive={stress > 0.05 ? material.emissiveColor : material.color}
+                    emissiveIntensity={stress > 0.05 ? stress * 6 : 0.3}
+                    side={THREE.DoubleSide}
+                    depthWrite={false}
+                />
+            </mesh>
+
+            {/* Emissive core - bright glow when compressed */}
+            <mesh ref={glowRef} position={[0, 0.06, 0]} renderOrder={2}>
+                <boxGeometry args={[0.75, 0.08, 0.75]} />
+                <meshStandardMaterial
+                    color={material.emissiveColor}
+                    emissive={material.emissiveColor}
+                    emissiveIntensity={2.0 + stress * 8} // Base glow 2.0, up to 10 when compressed
+                    transparent
+                    opacity={0.9 + stress * 0.1}
+                    side={THREE.DoubleSide}
+                    depthWrite={false}
+                />
+            </mesh>
+
+            {/* Charge particles */}
+            {showParticles && stress > 0.05 && (
+                <ChargeParticles
+                    position={[0, 0.2, 0]}
+                    stress={stress}
+                    material={material}
+                />
+            )}
+
+            {/* Electric field lines */}
+            {stress > 0.1 && (
+                <group>
+                    {[-0.2, 0, 0.2].map((x, i) => (
+                        <mesh key={i} position={[x, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+                            <cylinderGeometry args={[0.01, 0.01, 0.3, 8]} />
+                            <meshBasicMaterial
+                                color={material.particleColor}
+                                transparent
+                                opacity={stress * Math.sin(Date.now() * 0.002 + i) * 0.5}
+                            />
+                        </mesh>
+                    ))}
+                </group>
+            )}
+        </group>
+    );
+}
+
+// --- ENHANCED ROAD ---
+function CinematicRoad({ roadLength }: { roadLength: number }) {
+    const roadRef = useRef<THREE.Mesh>(null);
+
+    // Create asphalt texture (procedural)
+    const roadTexture = useMemo(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d')!;
+
+        // Base asphalt color
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(0, 0, 512, 512);
+
+        // Add noise for roughness
+        for (let i = 0; i < 5000; i++) {
+            const x = Math.random() * 512;
+            const y = Math.random() * 512;
+            const brightness = Math.random() * 50;
+            ctx.fillStyle = `rgba(${brightness}, ${brightness}, ${brightness}, 0.3)`;
+            ctx.fillRect(x, y, 2, 2);
+        }
+
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        texture.repeat.set(roadLength / 4, ROAD_WIDTH / 4);
+
+        return texture;
+    }, [roadLength]);
+
+    return (
+        <group position={[0, -SENSOR_DEPTH, 0]}>
+            {/* Main road surface with micro-detail */}
+            <mesh ref={roadRef} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+                <planeGeometry args={[roadLength, ROAD_WIDTH, 50, 50]} />
+                <meshStandardMaterial
+                    map={roadTexture}
+                    roughness={0.95}
+                    metalness={0.05}
+                    envMapIntensity={0.2}
+                    transparent
+                    opacity={0.7}
+                    depthWrite={false}
+                />
+            </mesh>
+
+            {/* Lane markings */}
+            {Array.from({ length: Math.floor(roadLength / 4) }).map((_, i) => {
+                const x = -roadLength / 2 + (i * 4) + 2;
+                return (
+                    <mesh
+                        key={i}
+                        position={[x, 0.01, 0]}
+                        rotation={[-Math.PI / 2, 0, 0]}
+                    >
+                        <planeGeometry args={[2, 0.15]} />
+                        <meshBasicMaterial
+                            color="white"
+                            transparent
+                            opacity={0.9}
+                        />
+                    </mesh>
+                );
+            })}
+
+            {/* Road edges */}
+            <mesh position={[0, 0.01, -ROAD_WIDTH / 2]} rotation={[-Math.PI / 2, 0, 0]}>
+                <planeGeometry args={[roadLength, 0.3]} />
+                <meshStandardMaterial color="#fbbf24" emissive="#fbbf24" emissiveIntensity={0.2} />
+            </mesh>
+            <mesh position={[0, 0.01, ROAD_WIDTH / 2]} rotation={[-Math.PI / 2, 0, 0]}>
+                <planeGeometry args={[roadLength, 0.3]} />
+                <meshStandardMaterial color="#fbbf24" emissive="#fbbf24" emissiveIntensity={0.2} />
+            </mesh>
+
+            {/* Grass */}
+            <mesh position={[0, -0.02, -ROAD_WIDTH / 2 - 2.5]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+                <planeGeometry args={[roadLength, 5]} />
+                <meshStandardMaterial color="#15803d" roughness={1} />
+            </mesh>
+            <mesh position={[0, -0.02, ROAD_WIDTH / 2 + 2.5]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+                <planeGeometry args={[roadLength, 5]} />
+                <meshStandardMaterial color="#15803d" roughness={1} />
+            </mesh>
+        </group>
+    );
+}
+
+// --- PHYSICS ENGINE WITH MULTIPLE CARS ---
+function PhysicsEngine({
+    params,
+    onUpdate
+}: {
+    params: SimulationParams;
+    onUpdate: (voltage: number, power: number, energy: number) => void;
+}) {
+    const sensorsRef = useRef<{ pos: THREE.Vector3, stress: number }[]>([]);
+    const carsRef = useRef<{ id: number, x: number, lane: 0 | 1, speed: number, type: string }[]>([]);
+    const nextCarId = useRef(0);
+    const lastSpawnTime = useRef(0);
+    const energyRef = useRef(0);
+
+    // Initialize sensors based on density parameter - two rows for each lane
+    useEffect(() => {
+        sensorsRef.current = [];
+        const sensorsPerTenMeters = params.sensorDensity;
+        const sensorGap = 10 / sensorsPerTenMeters;
+        const count = Math.floor(ROAD_LENGTH / sensorGap);
+
+        for (let i = 0; i < count; i++) {
+            const xPos = -ROAD_LENGTH / 2 + i * sensorGap;
+            // Left lane sensors (lane 0)
+            sensorsRef.current.push({
+                pos: new THREE.Vector3(xPos, -SENSOR_DEPTH - 0.3, -1.5),
+                stress: 0
+            });
+            // Right lane sensors (lane 1)
+            sensorsRef.current.push({
+                pos: new THREE.Vector3(xPos, -SENSOR_DEPTH - 0.3, 1.5),
+                stress: 0
+            });
+        }
+    }, [params.sensorDensity]);
+
+    useFrame((state, delta) => {
+        const material = MATERIALS[params.material];
+        const currentTime = state.clock.elapsedTime;
+
+        // Spawn cars based on traffic density
+        const spawnInterval = 60 / params.trafficDensity; // seconds between spawns
+        if (currentTime - lastSpawnTime.current > spawnInterval) {
+            const vehicleTypes = Object.values(VEHICLE_TYPES);
+            const randomType = vehicleTypes[Math.floor(Math.random() * vehicleTypes.length)];
+
+            const lane = (nextCarId.current % 2) as 0 | 1;
+            carsRef.current.push({
+                id: nextCarId.current++,
+                x: lane === 0 ? -ROAD_LENGTH / 2 : ROAD_LENGTH / 2,
+                lane: lane,
+                speed: params.vehicleSpeed / 3.6,
+                type: randomType
+            });
+            lastSpawnTime.current = currentTime;
+        }
+
+        // Move cars and remove those that passed the road
+        carsRef.current = carsRef.current.filter(car => {
+            // Lane 0 moves right (+x), Lane 1 moves left (-x)
+            car.x += (car.lane === 0 ? car.speed : -car.speed) * delta;
+            // Lane 0 removed at right end, Lane 1 removed at left end
+            return car.lane === 0 ? car.x < ROAD_LENGTH / 2 : car.x > -ROAD_LENGTH / 2;
+        });
+
+        // Calculate sensor stress from all cars
+        let totalVoltage = 0;
+        let totalPower = 0;
+
+        // Reset all sensor stress
+        sensorsRef.current.forEach(sensor => sensor.stress = 0);
+
+        // Check each car's effect on sensors
+        carsRef.current.forEach(car => {
+            const carLaneZ = car.lane === 0 ? -1.5 : 1.5; // Match car lane position
+
+            sensorsRef.current.forEach(sensor => {
+                const distanceX = Math.abs(sensor.pos.x - car.x);
+                const distanceZ = Math.abs(sensor.pos.z - carLaneZ);
+
+                // Only affect sensors in the same lane
+                if (distanceX < 2 && distanceZ < 0.5) {
+                    // Smooth Gaussian-like falloff
+                    const influence = Math.exp(-Math.pow(distanceX / 1, 2));
+                    sensor.stress = Math.max(sensor.stress, influence); // Take max if multiple cars
+
+                    // Physics calculations
+                    const force = 1500 * 9.8 / 4; // Car weight distributed
+                    const stressPa = force * influence / 0.01;
+                    const voltage = material.g33 * stressPa * 0.01;
+                    const current = 0.01 * material.d33 * stressPa * car.speed * 1e6;
+
+                    totalVoltage += voltage;
+                    totalPower += voltage * current / 1000;
+                }
+            });
+        });
+
+        // Smooth decay for sensors not under stress
+        sensorsRef.current.forEach(sensor => {
+            if (sensor.stress < 0.1) {
+                sensor.stress *= 0.95;
+            }
+        });
+
+        energyRef.current += totalPower * delta / 3600;
+        onUpdate(totalVoltage, totalPower, energyRef.current);
+    });
+
+    return (
+        <group>
+            {/* Transparent cutaway/substrate layer */}
+            <mesh position={[0, -SENSOR_DEPTH - 0.15, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                <planeGeometry args={[ROAD_LENGTH, ROAD_WIDTH]} />
+                <meshStandardMaterial
+                    color="#2d3748"
+                    transparent
+                    opacity={0.4}
+                    side={THREE.DoubleSide}
+                    depthWrite={false}
+                />
+            </mesh>
+
+            {/* Sensor grid */}
+            {sensorsRef.current.map((sensor, i) => (
+                <PiezoSensor
+                    key={i}
+                    position={[sensor.pos.x, sensor.pos.y, sensor.pos.z]}
+                    stress={sensor.stress}
+                    material={MATERIALS[params.material]}
+                    showParticles={false}
+                />
+            ))}
+
+            {/* Render all cars */}
+            {carsRef.current.map(car => {
+                // Check if car is affecting any sensor
+                const isActive = sensorsRef.current.some(sensor => {
+                    const distance = Math.abs(sensor.pos.x - car.x);
+                    return distance < 2 && sensor.stress > 0.1;
+                });
+                const laneZ = car.lane === 0 ? -1.5 : 1.5;
+                return (
+                    <Car
+                        key={car.id}
+                        id={car.id}
+                        x={car.x}
+                        lane={car.lane}
+                        isActive={isActive}
+                        speedKmh={params.vehicleSpeed}
+                        type={car.type}
+                        position={[car.x, -0.5, laneZ]}
+                    />
+                );
+            })}
+
+            <CinematicRoad roadLength={ROAD_LENGTH} />
+        </group>
+    );
+}
+
+// --- MAIN COMPONENT ---
+export default function PiezoelectricSimulation() {
+    const [params, setParams] = useState<SimulationParams>({
+        material: 'PZT',
+        vehicleSpeed: 30,
+        trafficDensity: 45,
+        sensorDensity: 3
+    });
+
+    const [telemetry, setTelemetry] = useState<TelemetryData[]>([]);
+    const [stats, setStats] = useState({
+        voltage: 0,
+        power: 0,
+        energy: 0
+    });
+
+    const handleUpdate = (voltage: number, power: number, energy: number) => {
+        setStats({ voltage, power, energy });
+
+        setTelemetry(prev => {
+            const newData = [...prev, {
+                time: Date.now(),
+                voltage: parseFloat(voltage.toFixed(2)),
+                power: parseFloat(power.toFixed(2)),
+                energy: parseFloat(energy.toFixed(4))
+            }];
+            if (newData.length > 60) newData.shift();
+            return newData;
+        });
+    };
+
+    return (
+        <div className="flex flex-col gap-6 w-full min-h-[600px]">
+            {/* 3D Cinematic Viewport */}
+            <div className="w-full h-[70vh] min-h-[500px] rounded-2xl overflow-hidden bg-gradient-to-b from-slate-950 via-blue-950 to-slate-900 relative shadow-2xl">
+                <Canvas
+                    shadows
+                    gl={{
+                        antialias: true,
+                        toneMapping: THREE.ACESFilmicToneMapping,
+                        toneMappingExposure: 1.2
+                    }}
+                    style={{ width: '100%', height: '100%' }}
+                >
+                    <color attach="background" args={['#0a0e1a']} />
+                    <fog attach="fog" args={['#0a0e1a', 20, 50]} />
+
+                    {/* Cinematic lighting setup */}
+                    <ambientLight intensity={0.3} color="#b0c4de" />
+
+                    {/* Warm key light */}
+                    <directionalLight
+                        position={[15, 20, 10]}
+                        intensity={1.5}
+                        color="#ffd4a3"
+                        castShadow
+                        shadow-mapSize={[4096, 4096]}
+                        shadow-camera-left={-25}
+                        shadow-camera-right={25}
+                        shadow-camera-top={25}
+                        shadow-camera-bottom={-25}
+                        shadow-bias={-0.0001}
+                    />
+
+                    {/* Cool rim light */}
+                    <directionalLight
+                        position={[-10, 10, -10]}
+                        intensity={0.8}
+                        color="#a3c4ff"
+                    />
+
+                    {/* Accent lights */}
+                    <pointLight position={[0, 5, 0]} intensity={0.5} color="#22d3ee" distance={15} />
+                    <hemisphereLight
+                        groundColor="#0a0e1a"
+                        color="#1a2332"
+                        intensity={0.4}
+                    />
+
+                    <Environment preset="night" />
+
+                    <OrbitControls
+                        enableDamping
+                        dampingFactor={0.05}
+                        minDistance={8}
+                        maxDistance={35}
+                        maxPolarAngle={Math.PI / 2}
+                    />
+
+                    <PerspectiveCamera makeDefault position={[0, 10, 20]} fov={45} />
+
+                    <PhysicsEngine params={params} onUpdate={handleUpdate} />
+                </Canvas>
+
+                {/* Stats overlay */}
+                <div className="absolute top-4 right-4 px-6 py-4 bg-black/70 rounded-xl backdrop-blur-lg border border-white/10">
+                    <div className="grid grid-cols-3 gap-6 text-center">
+                        <div>
+                            <div className="text-xs text-cyan-400 uppercase tracking-wider mb-1">Voltage</div>
+                            <div className="text-2xl font-bold text-white">{stats.voltage.toFixed(2)} V</div>
+                        </div>
+                        <div>
+                            <div className="text-xs text-green-400 uppercase tracking-wider mb-1">Power</div>
+                            <div className="text-2xl font-bold text-white">{stats.power.toFixed(2)} mW</div>
+                        </div>
+                        <div>
+                            <div className="text-xs text-amber-400 uppercase tracking-wider mb-1">Energy</div>
+                            <div className="text-2xl font-bold text-white">{stats.energy.toFixed(4)} mWh</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Controls */}
+            <Card className="p-6 bg-gradient-to-br from-slate-900/90 to-slate-800/90 border-slate-700 backdrop-blur-sm">
+                <div className="flex items-center gap-3 mb-6">
+                    <div className="p-2 bg-cyan-500/20 rounded-lg">
+                        <Activity className="w-6 h-6 text-cyan-400" />
+                    </div>
+                    <h3 className="font-bold text-lg">Simulation Controls</h3>
+                </div>
+
+                <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <div className="space-y-2">
+                        <Label>Material</Label>
+                        <Select
+                            value={params.material}
+                            onValueChange={(v) => setParams(p => ({ ...p, material: v as 'PZT' | 'Quartz' }))}
+                        >
+                            <SelectTrigger>
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="PZT">PZT (High Power)</SelectItem>
+                                <SelectItem value="Quartz">Quartz (Durable)</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+
+                    <div className="space-y-2">
+                        <div className="flex justify-between">
+                            <Label>Vehicle Speed</Label>
+                            <span className="text-sm font-mono">{params.vehicleSpeed} km/h</span>
+                        </div>
+                        <Slider
+                            value={[params.vehicleSpeed]}
+                            min={20}
+                            max={120}
+                            step={10}
+                            onValueChange={([v]) => setParams(p => ({ ...p, vehicleSpeed: v }))}
+                        />
+                    </div>
+
+                    <div className="space-y-2">
+                        <div className="flex justify-between">
+                            <Label>Traffic Density</Label>
+                            <span className="text-sm font-mono">{params.trafficDensity} v/min</span>
+                        </div>
+                        <Slider
+                            value={[params.trafficDensity]}
+                            min={5}
+                            max={60}
+                            step={5}
+                            onValueChange={([v]) => setParams(p => ({ ...p, trafficDensity: v }))}
+                        />
+                    </div>
+
+                    <div className="space-y-2">
+                        <div className="flex justify-between">
+                            <Label>Sensor Density</Label>
+                            <span className="text-sm font-mono">{params.sensorDensity}/10m</span>
+                        </div>
+                        <Slider
+                            value={[params.sensorDensity]}
+                            min={1}
+                            max={8}
+                            step={1}
+                            onValueChange={([v]) => setParams(p => ({ ...p, sensorDensity: v }))}
+                        />
+                    </div>
+                </div>
+            </Card>
+        </div>
+    );
 }
