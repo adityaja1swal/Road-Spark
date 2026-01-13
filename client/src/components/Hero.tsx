@@ -30,11 +30,6 @@ export default function Hero() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8 }}
         >
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full glass mb-8">
-            <Zap className="w-4 h-4 text-primary" />
-            <span className="text-sm font-medium text-primary">Team Nano Sparks</span>
-          </div>
-
           <h1 className="font-display text-5xl md:text-7xl lg:text-8xl font-bold tracking-tight mb-6">
             <span className="text-gradient glow-text">Green Energy</span>
             <br />
@@ -42,7 +37,7 @@ export default function Hero() {
           </h1>
 
           <p className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto mb-12 leading-relaxed">
-            Revolutionizing sustainable energy by harvesting electricity from passing vehicles 
+            Revolutionizing sustainable energy by harvesting electricity from passing vehicles
             through advanced windmill dynamos, piezoelectric sensors, and triboelectric nanogenerators.
           </p>
 
@@ -70,13 +65,20 @@ export default function Hero() {
           </div>
 
           <motion.a
-            href="#windmill"
+            href="#projects"
             className="inline-flex items-center gap-2 text-muted-foreground hover:text-primary transition-colors"
             animate={{ y: [0, 10, 0] }}
             transition={{ duration: 2, repeat: Infinity }}
             data-testid="link-explore"
+            onClick={(e) => {
+              e.preventDefault();
+              const projectsSection = document.getElementById('projects');
+              if (projectsSection) {
+                projectsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }
+            }}
           >
-            <span className="text-sm">Explore Our Technology</span>
+            <span className="text-sm">Explore Our Projects</span>
             <ArrowDown className="w-4 h-4" />
           </motion.a>
         </motion.div>

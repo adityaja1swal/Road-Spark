@@ -16,23 +16,31 @@ export default function Navigation() {
 
   const navLinks = [
     { href: '#home', label: 'Home' },
-    { href: '#windmill', label: 'Windmill' },
-    { href: '#piezoelectric', label: 'Piezoelectric' },
-    { href: '#triboelectric', label: 'Triboelectric' },
-    { href: '#wireless', label: 'Wireless' },
-    { href: '#streetlights', label: 'Lights' },
+    { href: '#projects', label: 'Projects' },
     { href: '#team', label: 'Team' },
   ];
 
+  const handleSmoothScroll = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
+    e.preventDefault();
+    const targetId = href.replace('#', '');
+    const element = document.getElementById(targetId);
+
+    if (element) {
+      element.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+    }
+  };
+
   return (
     <nav
-      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-        isScrolled ? 'glass py-3' : 'py-5'
-      }`}
+      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${isScrolled ? 'glass py-3' : 'py-5'
+        }`}
       data-testid="navigation"
     >
       <div className="max-w-7xl mx-auto px-6 flex items-center justify-between">
-        <a href="#home" className="flex items-center gap-2 group" data-testid="link-home">
+        <a href="#home" className="flex items-center gap-2 group" data-testid="link-home" onClick={(e) => handleSmoothScroll(e, '#home')}>
           <div className="relative">
             <Zap className="w-8 h-8 text-primary transition-all group-hover:scale-110" />
             <div className="absolute inset-0 blur-lg bg-primary/50 opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -49,6 +57,7 @@ export default function Navigation() {
               href={link.href}
               className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors relative group"
               data-testid={`link-${link.label.toLowerCase()}`}
+              onClick={(e) => handleSmoothScroll(e, link.href)}
             >
               {link.label}
               <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-primary transition-all group-hover:w-full" />
@@ -79,7 +88,10 @@ export default function Navigation() {
                   key={link.href}
                   href={link.href}
                   className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors"
-                  onClick={() => setIsMobileOpen(false)}
+                  onClick={(e) => {
+                    handleSmoothScroll(e, link.href);
+                    setIsMobileOpen(false);
+                  }}
                   data-testid={`link-mobile-${link.label.toLowerCase()}`}
                 >
                   {link.label}
