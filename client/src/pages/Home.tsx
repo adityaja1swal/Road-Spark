@@ -8,9 +8,18 @@ import Footer from '@/components/Footer';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 export default function Home() {
   const [, setLocation] = useLocation();
+  const [selectedCircuit, setSelectedCircuit] = useState<typeof projects[0] | null>(null);
+  const [isCircuitModalOpen, setIsCircuitModalOpen] = useState(false);
 
   const projects = [
     {
@@ -19,15 +28,16 @@ export default function Home() {
       subtitle: 'Air Flow Energy',
       description: 'Vehicles create powerful air currents as they pass. Our vertical axis windmills with integrated dynamo motors capture this kinetic energy, converting vehicle-induced wind into clean electricity.',
       icon: <Wind className="w-6 h-6" />,
-      iconColor: 'text-primary',
-      bgColor: 'from-blue-500/10 to-cyan-500/10',
-      btnHover: 'hover:bg-blue-950 hover:border-blue-700 hover:text-blue-100',
+      iconColor: 'text-sky-400',
+      bgColor: 'from-sky-500/10 to-cyan-500/10',
+      btnHover: 'hover:bg-sky-950 hover:border-sky-700 hover:text-sky-100',
       physics: [
         'Kinetic Energy Conversion: Moving air molecules transfer momentum to turbine blades',
         'Electromagnetic Induction: Rotating magnets in dynamo generate alternating current',
         'Bernoulli\'s Principle: Velocity differences create pressure gradients for optimal spin',
         'Angular Momentum: Flywheel effect maintains consistent rotation between vehicles',
-      ]
+      ],
+      circuitDescription: "The windmill circuit utilizes a dynamo motor (3-phase or DC) connected to a bridge rectifier to convert the generated AC voltage into DC. A smoothing capacitor (e.g., 1000µF) filters the ripples, and a voltage regulator (like LM7805 or LM317) stabilizes the output to 5V or 12V for charging the battery bank."
     },
     {
       id: 'piezoelectric',
@@ -35,15 +45,16 @@ export default function Home() {
       subtitle: 'Pressure Energy',
       description: 'Embedded beneath the road surface, piezoelectric crystals generate electrical charge when compressed by passing vehicles. Each wheel creates a pulse of clean energy.',
       icon: <Waves className="w-6 h-6" />,
-      iconColor: 'text-cyan-400',
-      bgColor: 'from-cyan-500/10 to-blue-500/10',
-      btnHover: 'hover:bg-cyan-950 hover:border-cyan-700 hover:text-cyan-100',
+      iconColor: 'text-indigo-400',
+      bgColor: 'from-indigo-500/10 to-blue-500/10',
+      btnHover: 'hover:bg-indigo-950 hover:border-indigo-700 hover:text-indigo-100',
       physics: [
         'Piezoelectric Effect: Mechanical stress displaces ions in crystal lattice, creating voltage',
         'Direct Conversion: No moving parts—pressure directly becomes electrical potential',
         'Crystalline Structure: Asymmetric crystals (quartz, PZT) maximize charge separation',
         'Frequency Response: Rapid deformation cycles match traffic patterns for efficiency',
-      ]
+      ],
+      circuitDescription: "Piezoelectric sensors are high-impedance AC sources. Multiple piezo elements are connected in parallel to increase the current output. The erratic AC signal is passed through a full-wave bridge rectifier (using Schottky diodes for low voltage drop) and accumulated in a capacitor before being regulated."
     },
     {
       id: 'triboelectric',
@@ -59,7 +70,8 @@ export default function Home() {
         'Electrostatic Induction: Separation of charged surfaces induces current flow',
         'Nanoscale Engineering: Surface patterns maximize contact area and charge density',
         'Capacitive Mechanism: Periodic contact-separation cycles drive electron oscillation',
-      ]
+      ],
+      circuitDescription: "TENGs generate very high voltage but low current AC spikes. A specialized power management circuit is used, often involving a transformer or a switched-capacitor circuit to step down the voltage. The rectified output charges a storage capacitor."
     },
     {
       id: 'wireless',
@@ -75,7 +87,8 @@ export default function Home() {
         'Resonant Coupling: Matched frequencies between coils maximize power transfer efficiency',
         'Magnetic Field Shaping: Ferrite cores focus magnetic flux toward vehicle receiver',
         'Lenz\'s Law: Induced current opposes flux change, enabling continuous energy flow',
-      ]
+      ],
+      circuitDescription: "The transmitter circuit uses a high-frequency oscillator (e.g., utilizing MOSFETs in a ZVS driver configuration) to drive the primary coil. The receiver coil on the vehicle is tuned to the same resonant frequency. The received AC is rectified and regulated to charge the EV battery safely."
     },
     {
       id: 'streetlights',
@@ -91,7 +104,8 @@ export default function Home() {
         'Variable Resistance: Light intensity inversely affects photoresistor conductivity',
         'Threshold Switching: Comparator circuits trigger relays at calibrated lux levels',
         'Feedback Control: Continuous monitoring adjusts brightness for optimal efficiency',
-      ]
+      ],
+      circuitDescription: "An LDR (Light Dependent Resistor) forms a voltage divider. When light levels drop, the LDR resistance increases, changing the base voltage of a transistor (e.g., BC547). This transistor acts as a switch to energize a relay or MOSFET, completing the circuit for the street lights."
     },
     {
       id: 'combined',
@@ -108,7 +122,8 @@ export default function Home() {
         'Battery Management: Smart charging optimizes storage and distribution',
         'Load Balancing: Priority systems ensure critical components remain powered',
         'System Integration: All components communicate via microcontroller network',
-      ]
+      ],
+      circuitDescription: "The integrated system combines all individual harvesting outputs into a central DC bus. A microcontroller (like Arduino or ESP32) monitors the battery voltage and energy input/output, intelligently controlling the load distribution to street lights and wireless charging pads based on available power."
     }
   ];
 
@@ -158,6 +173,17 @@ export default function Home() {
         >
           <Eye className="w-4 h-4 mr-2" />
           Show Simulation
+        </Button>
+        <Button
+          onClick={() => {
+            setSelectedCircuit(project);
+            setIsCircuitModalOpen(true);
+          }}
+          className={`w-full mt-2 transition-all duration-300 ${project.btnHover}`}
+          variant="outline"
+        >
+          <Eye className="w-4 h-4 mr-2" />
+          See Minimal Circuit
         </Button>
       </Card>
     </div>
@@ -272,6 +298,48 @@ export default function Home() {
 
       <TeamSection />
       <Footer />
+
+      <Dialog open={isCircuitModalOpen} onOpenChange={setIsCircuitModalOpen}>
+        <DialogContent className="w-[90vw] sm:w-full sm:max-w-4xl bg-slate-950 border-slate-800 text-slate-100 max-h-[85vh] overflow-y-auto p-4 sm:p-6 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-slate-900/50 [&::-webkit-scrollbar-thumb]:bg-slate-700/50 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-slate-600">
+          <DialogHeader>
+            <DialogTitle className="text-2xl font-bold bg-gradient-to-r from-blue-400 to-emerald-400 bg-clip-text text-transparent">
+              {selectedCircuit?.title} — Circuit Details
+            </DialogTitle>
+            <DialogDescription className="text-slate-400">
+              Video demonstration and technical explanation of the circuit logic.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid gap-6 py-4">
+            {/* Video Player */}
+            <div className="aspect-video bg-black/50 rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center relative group">
+              <video
+                key={selectedCircuit?.id} // Force reload on change
+                src={`/circuit_videos/${selectedCircuit?.id}.mp4`}
+                controls
+                className="w-full h-full object-contain"
+                poster="/opengraph.jpg" // Fallback poster
+              >
+                <div className="text-center p-4">
+                  <p className="text-slate-400">Video source not found: /circuit_videos/{selectedCircuit?.id}.mp4</p>
+                  <p className="text-xs text-slate-600 mt-2">Please ensure the video file exists in the public/circuit_videos folder.</p>
+                </div>
+              </video>
+            </div>
+
+            {/* Explanation */}
+            <div className="space-y-3 p-4 rounded-xl bg-white/5 border border-white/10">
+              <div className="flex items-center gap-2 text-primary">
+                <Zap className="w-5 h-5" />
+                <h4 className="font-semibold text-lg">Circuit Explanation</h4>
+              </div>
+              <p className="text-slate-300 leading-relaxed text-sm md:text-base">
+                {selectedCircuit?.circuitDescription}
+              </p>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

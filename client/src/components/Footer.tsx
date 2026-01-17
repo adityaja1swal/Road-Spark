@@ -1,4 +1,4 @@
-import { Zap, Github, Twitter, Linkedin, Mail } from 'lucide-react';
+import { Zap, Github, Mail } from 'lucide-react';
 
 export default function Footer() {
   return (
@@ -23,20 +23,6 @@ export default function Footer() {
               data-testid="link-github"
             >
               <Github className="w-5 h-5 text-muted-foreground hover:text-primary transition-colors" />
-            </a>
-            <a
-              href="#"
-              className="w-10 h-10 rounded-lg glass flex items-center justify-center hover:bg-primary/10 transition-colors"
-              data-testid="link-twitter"
-            >
-              <Twitter className="w-5 h-5 text-muted-foreground hover:text-primary transition-colors" />
-            </a>
-            <a
-              href="#"
-              className="w-10 h-10 rounded-lg glass flex items-center justify-center hover:bg-primary/10 transition-colors"
-              data-testid="link-linkedin"
-            >
-              <Linkedin className="w-5 h-5 text-muted-foreground hover:text-primary transition-colors" />
             </a>
             <a
               href="#"

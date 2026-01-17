@@ -357,7 +357,7 @@ export function TruckCar({ color, isActive, emissiveColor }: { color: string; is
 export interface CarProps {
     id: number;
     x: number;
-    lane: 0 | 1;
+    lane: number;
     isActive?: boolean;
     speedKmh?: number;
     simSpeed?: number; // Legacy prop support

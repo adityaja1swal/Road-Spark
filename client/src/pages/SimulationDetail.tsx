@@ -12,6 +12,7 @@ import PiezoelectricSimulation from '@/components/simulations/PiezoelectricSimul
 import TriboelectricSimulation from '@/components/simulations/TriboelectricSimulation';
 import WirelessChargingSimulation from '@/components/simulations/WirelessChargingSimulation';
 import StreetLightSimulation from '@/components/simulations/StreetLightSimulation';
+import SmartCitySimulation from '@/components/simulations/SmartCitySimulation';
 
 interface SimulationDetailProps {
     params?: string;
@@ -145,17 +146,7 @@ export default function SimulationDetail({ params }: SimulationDetailProps) {
             case 'streetlights':
                 return <StreetLightSimulation />;
             case 'combined':
-                return (
-                    <div className="w-full h-[60vh] min-h-[400px] rounded-2xl overflow-hidden bg-gradient-to-b from-slate-900 to-blue-950 flex items-center justify-center">
-                        <div className="text-center px-6">
-                            <h3 className="text-2xl font-bold mb-4">Combined Simulation Coming Soon</h3>
-                            <p className="text-muted-foreground max-w-2xl mx-auto">
-                                The integrated smart city simulation will visualize all five systems working together,
-                                showing energy flow from harvesting to consumption in real-time.
-                            </p>
-                        </div>
-                    </div>
-                );
+                return <SmartCitySimulation />;
             default:
                 return <div>Simulation not found</div>;
         }

@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Zap, Users, Lightbulb, Target, User, Mail, Linkedin, Github } from 'lucide-react';
+import { Users, User, Mail, Linkedin, Github } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 
 const teamMembers = [
@@ -29,40 +29,9 @@ const teamMembers = [
   },
 ];
 
-const teamValues = [
-  {
-    icon: <Lightbulb className="w-6 h-6" />,
-    title: 'Innovation',
-    description: 'Pushing the boundaries of sustainable energy harvesting technology.',
-    color: 'text-yellow-400',
-    bgColor: 'bg-yellow-400/10',
-  },
-  {
-    icon: <Target className="w-6 h-6" />,
-    title: 'Precision',
-    description: 'Engineering solutions with scientific accuracy and reliability.',
-    color: 'text-red-400',
-    bgColor: 'bg-red-400/10',
-  },
-  {
-    icon: <Users className="w-6 h-6" />,
-    title: 'Collaboration',
-    description: 'Combining diverse expertise to solve complex energy challenges.',
-    color: 'text-blue-400',
-    bgColor: 'bg-blue-400/10',
-  },
-  {
-    icon: <Zap className="w-6 h-6" />,
-    title: 'Impact',
-    description: 'Creating real-world solutions for a sustainable future.',
-    color: 'text-primary',
-    bgColor: 'bg-primary/10',
-  },
-];
-
 export default function TeamSection() {
   return (
-    <section id="team" className="py-24 relative overflow-hidden" data-testid="section-team">
+    <section id="team" className="py-16 relative overflow-hidden" data-testid="section-team">
       {/* Animated background elements */}
       <div className="absolute inset-0 grid-bg opacity-30" />
       <div className="absolute top-1/4 -left-48 w-96 h-96 bg-primary/5 rounded-full blur-3xl" />
@@ -74,7 +43,7 @@ export default function TeamSection() {
           initial={{ opacity: 0, y: 30 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
-          className="text-center mb-20"
+          className="text-center mb-12"
         >
           <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full glass mb-6">
             <Users className="w-4 h-4 text-primary" />
@@ -92,7 +61,7 @@ export default function TeamSection() {
         </motion.div>
 
         {/* Team Members Grid */}
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 mb-20">
+        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
           {teamMembers.map((member, i) => (
             <motion.div
               key={i}
@@ -139,88 +108,7 @@ export default function TeamSection() {
           ))}
         </div>
 
-        {/* Team Values */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          className="mb-16"
-        >
-          <h3 className="font-display text-3xl font-bold text-center mb-10">
-            Our Core Values
-          </h3>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {teamValues.map((value, i) => (
-              <motion.div
-                key={i}
-                initial={{ opacity: 0, y: 30 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.1, duration: 0.6 }}
-                data-testid={`card-value-${i}`}
-              >
-                <Card className="p-6 bg-gradient-to-br from-background/50 to-muted/30 border-white/10 hover:border-primary/30 transition-all duration-300 group h-full">
-                  <div className={`w-14 h-14 rounded-xl ${value.bgColor} flex items-center justify-center mb-5 group-hover:scale-110 transition-transform duration-300`}>
-                    <span className={value.color}>{value.icon}</span>
-                  </div>
-                  <h4 className="font-display text-lg font-bold mb-3 group-hover:text-primary transition-colors">
-                    {value.title}
-                  </h4>
-                  <p className="text-sm text-muted-foreground leading-relaxed">
-                    {value.description}
-                  </p>
-                </Card>
-              </motion.div>
-            ))}
-          </div>
-        </motion.div>
-
-        {/* Mission Statement */}
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-        >
-          <Card className="p-10 bg-gradient-to-br from-primary/10 via-purple-500/10 to-cyan-500/10 border-primary/20 relative overflow-hidden group">
-            {/* Animated background */}
-            <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-
-            <div className="relative z-10 text-center">
-              <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/20 mb-6">
-                <Zap className="w-8 h-8 text-primary" />
-              </div>
-
-              <h3 className="font-display text-3xl font-bold mb-6">
-                Our Mission
-              </h3>
-
-              <p className="text-muted-foreground max-w-3xl mx-auto leading-relaxed text-base">
-                To harness the untapped kinetic energy from everyday vehicular traffic, transforming
-                roads into smart, sustainable power generators. Through our innovative combination
-                of windmill dynamos, piezoelectric sensors, and triboelectric nanogenerators, we're
-                paving the way for a cleaner, greener future where every vehicle contributes to
-                renewable energy production.
-              </p>
-
-              {/* Stats */}
-              <div className="grid grid-cols-3 gap-8 mt-10 pt-8 border-t border-white/10">
-                <div>
-                  <div className="font-display text-3xl font-bold text-primary mb-2">5+</div>
-                  <div className="text-sm text-muted-foreground">Technologies</div>
-                </div>
-                <div>
-                  <div className="font-display text-3xl font-bold text-primary mb-2">100%</div>
-                  <div className="text-sm text-muted-foreground">Green Energy</div>
-                </div>
-                <div>
-                  <div className="font-display text-3xl font-bold text-primary mb-2">∞</div>
-                  <div className="text-sm text-muted-foreground">Possibilities</div>
-                </div>
-              </div>
-            </div>
-          </Card>
-        </motion.div>
       </div>
     </section>
   );

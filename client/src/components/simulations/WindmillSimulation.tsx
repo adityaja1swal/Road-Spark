@@ -1,4 +1,4 @@
-import { useRef, useState, useMemo, useEffect } from 'react';
+import React, { useRef, useState, useMemo, useEffect } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls, Environment, PerspectiveCamera, Float } from '@react-three/drei';
 import * as THREE from 'three';
@@ -50,7 +50,6 @@ interface CarState {
     type: string; // Vehicle type
 }
 
-// Horizontal-Axis Wind Turbine (HAWT) with polished animations
 function HAWT({ position, rpm, side, isActive, windStrength }: {
     position: [number, number, number];
     rpm: number;
@@ -59,35 +58,13 @@ function HAWT({ position, rpm, side, isActive, windStrength }: {
     windStrength: number;
 }) {
     const rotorRef = useRef<THREE.Group>(null);
-    const towerRef = useRef<THREE.Group>(null);
-    const rotationRef = useRef(0);
     const pulseRef = useRef(0);
     const lastRpmRef = useRef(rpm);
 
     useFrame((state, delta) => {
         if (rotorRef.current) {
-            // Smooth acceleration/deceleration
-            const targetRotationSpeed = (rpm * Math.PI) / 30; // Convert RPM to rad/s
-            const currentRotationSpeed = rotationRef.current;
-
-            // Smooth interpolation towards target speed
-            const acceleration = 2.0; // Acceleration factor
-            const newRotationSpeed = THREE.MathUtils.lerp(
-                currentRotationSpeed,
-                targetRotationSpeed,
-                acceleration * delta
-            );
-
-            rotationRef.current = newRotationSpeed;
-            rotorRef.current.rotation.z += newRotationSpeed * delta;
-
-            // Gentle floating motion
-            if (towerRef.current) {
-                const floatAmplitude = 0.05;
-                const floatSpeed = 0.5;
-                const floatOffset = Math.sin(state.clock.elapsedTime * floatSpeed + position[0]) * floatAmplitude;
-                towerRef.current.position.y = floatOffset;
-            }
+            // Smooth rotation along Y-axis for VAWT
+            rotorRef.current.rotation.y += (rpm * Math.PI / 30) * delta;
 
             // Pulse effect when active and accelerating
             if (isActive && rpm > lastRpmRef.current) {
@@ -100,108 +77,44 @@ function HAWT({ position, rpm, side, isActive, windStrength }: {
         }
     });
 
-    const bladeColor = '#e2e8f0';
-    const towerColor = '#cbd5e1';
-    const nacelleColor = '#64748b';
-    const hubColor = '#475569';
-
-    // Glow intensity based on activity and wind strength
-    const glowIntensity = 0.1 + (isActive ? 0.2 * Math.min(1, rpm / 100) : 0) + (windStrength * 0.05);
-
     return (
         <Float speed={0.5} rotationIntensity={0} floatIntensity={0.1}>
             <group position={position}>
-                {/* Tower with slight sway */}
-                <group ref={towerRef}>
-                    <mesh>
-                        <cylinderGeometry args={[0.15, 0.2, 4, 16]} />
-                        <meshStandardMaterial
-                            color={towerColor}
-                            metalness={0.4}
-                            roughness={0.6}
-                            emissive={isActive ? "#cbd5e1" : "#000000"}
-                            emissiveIntensity={glowIntensity}
-                        />
-                    </mesh>
+                {/* Pole from VAWT */}
+                <mesh position={[0, -1, 0]}>
+                    <cylinderGeometry args={[0.08, 0.1, 2]} />
+                    <meshStandardMaterial
+                        color="#64748b"
+                        metalness={0.8}
+                        roughness={0.2}
+                    />
+                </mesh>
 
-                    {/* Nacelle (generator housing) */}
-                    <mesh position={[0, 2, 0]} rotation={[0, 0, Math.PI / 2]}>
-                        <cylinderGeometry args={[0.25, 0.25, 1.2, 12]} />
-                        <meshStandardMaterial
-                            color={nacelleColor}
-                            metalness={0.6}
-                            roughness={0.4}
-                        />
-                    </mesh>
-
-                    {/* Rotor assembly */}
-                    <group ref={rotorRef} position={[0, 2, 0.7]}>
-                        {/* Hub with pulsing glow */}
-                        <mesh>
-                            <sphereGeometry args={[0.2, 16, 16]} />
-                            <meshStandardMaterial
-                                color={hubColor}
-                                metalness={0.8}
-                                roughness={0.2}
-                                emissive={isActive ? "#22d3ee" : "#000000"}
-                                emissiveIntensity={0.2 + pulseRef.current * 0.3}
-                            />
-                        </mesh>
-
-                        {/* Three blades with aerodynamic twist */}
-                        {[0, 120, 240].map((angle, i) => (
-                            <group key={i} rotation={[0, 0, (angle * Math.PI) / 180]}>
-                                {/* Blade with smooth finish */}
-                                <mesh position={[0, 1.2, 0]} rotation={[0, 0, -0.1]}>
-                                    <boxGeometry args={[0.06, 2.4, 0.25]} />
-                                    <meshStandardMaterial
-                                        color="#e2e8f0"
-                                        metalness={0.5}
-                                        roughness={0.5}
-                                        side={THREE.DoubleSide}
-                                    />
-                                </mesh>
-                                {/* Blade tip */}
-                                <mesh position={[0, 2.5, 0]}>
-                                    <coneGeometry args={[0.12, 0.3, 10]} />
-                                    <meshStandardMaterial color="#94a3b8" metalness={0.5} roughness={0.5} />
-                                </mesh>
-                            </group>
-                        ))}
-                    </group>
-                </group>
-
-                {/* Wind effect particles */}
-                {windStrength > 0.1 && (
-                    <group position={[0, 2, -1]}>
-                        {Array.from({ length: 3 }).map((_, i) => (
-                            <mesh
-                                key={i}
-                                position={[
-                                    (Math.random() - 0.5) * 0.5,
-                                    (Math.random() - 0.5) * 1,
-                                    -i * 0.3
-                                ]}
-                                scale={[0.02, 0.02, 0.02]}
-                            >
-                                <sphereGeometry args={[1, 8, 8]} />
-                                <meshBasicMaterial
-                                    color="#22d3ee"
-                                    transparent
-                                    opacity={0.3 * windStrength}
+                {/* Rotor assembly (VAWT style) */}
+                <group ref={rotorRef} position={[0, 0, 0]}>
+                    {[0, 120, 240].map((angle, i) => (
+                        <group key={i} rotation={[0, (angle * Math.PI) / 180, 0]}>
+                            <mesh position={[0.3, 0, 0]}>
+                                <boxGeometry args={[0.04, 1.2, 0.3]} />
+                                <meshStandardMaterial
+                                    color="#e2e8f0"
+                                    emissive={isActive ? "#0ea5e9" : "#000000"}
+                                    emissiveIntensity={0.5 + pulseRef.current * 0.5}
+                                    metalness={0.3}
+                                    roughness={0.1}
                                 />
                             </mesh>
-                        ))}
-                    </group>
-                )}
+                        </group>
+                    ))}
+                </group>
 
-                {/* Glow effect when active */}
+                {/* Glow effect for activity */}
                 {isActive && rpm > 10 && (
                     <pointLight
-                        position={[0, 2, 0.7]}
-                        intensity={0.3 + pulseRef.current * 0.2}
-                        color="#22d3ee"
-                        distance={2}
+                        position={[0, 0, 0]}
+                        intensity={0.5 + pulseRef.current * 0.5}
+                        color="#0ea5e9"
+                        distance={3}
                         decay={2}
                     />
                 )}
