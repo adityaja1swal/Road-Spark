@@ -37,6 +37,10 @@ The application features five core interactive simulations, each demonstrating a
     *   **Concept**: Smart lighting grid powered by harvested energy.
     *   **Physics**: Photoresistor sensors detect ambient light levels to automatically toggle lights, maximizing efficiency.
 
+## Screenshots
+
+<!-- add screenshots of all simulations here -->
+
 ## Technology Stack
 
 Road-Spark is a full-stack TypeScript application built with modern web technologies:
@@ -53,9 +57,6 @@ Road-Spark is a full-stack TypeScript application built with modern web technolo
 ### Backend
 *   **Runtime**: [Node.js](https://nodejs.org/)
 *   **Server**: [Express](https://expressjs.com/)
-*   **Database**: PostgreSQL
-*   **ORM**: [Drizzle ORM](https://orm.drizzle.team/)
-*   **Authentication**: Passport.js
 
 ## Getting Started
 
@@ -67,8 +68,8 @@ Road-Spark is a full-stack TypeScript application built with modern web technolo
 
 1.  Clone the repository:
     ```bash
-    git clone https://github.com/yourusername/road-spark.git
-    cd road-spark
+    git clone https://github.com/merxzexv/Road-Spark.git
+    cd Road-Spark
     ```
 
 2.  Install dependencies:
