@@ -1,4 +1,4 @@
-import { useRef, useState, useMemo, useEffect } from 'react';
+import { useRef, useState, useMemo, useEffect, memo } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls, PerspectiveCamera, Environment } from '@react-three/drei';
 import * as THREE from 'three';
@@ -180,7 +180,7 @@ function EnergyFlowPath({
 }
 
 // --- PIEZOELECTRIC SENSOR STRIP ---
-function PiezoSensor({
+const PiezoSensor = memo(function PiezoSensor({
     position,
     stress,
     material,
@@ -212,7 +212,7 @@ function PiezoSensor({
         mat.emissiveIntensity += (targetIntensity - currentIntensity) * delta * 5;
 
         // Gentle opacity pulse
-        mat.opacity = 0.3 + Math.sin(state.clock.elapsedTime * 2) * 0.1 + stress * 0.4;
+        mat.opacity = 0.05 + Math.sin(state.clock.elapsedTime * 2) * 0.05 + stress * 0.4;
     });
 
     return (
@@ -223,7 +223,7 @@ function PiezoSensor({
                 <meshStandardMaterial
                     color={stress > 0.1 ? material.emissiveColor : material.color}
                     transparent
-                    opacity={0.95}
+                    opacity={0.15}
                     metalness={0.4}
                     roughness={0.15}
                     envMapIntensity={0.8}
@@ -274,10 +274,10 @@ function PiezoSensor({
             )}
         </group>
     );
-}
+});
 
 // --- ENHANCED ROAD ---
-function CinematicRoad({ roadLength }: { roadLength: number }) {
+const CinematicRoad = memo(function CinematicRoad({ roadLength }: { roadLength: number }) {
     const roadRef = useRef<THREE.Mesh>(null);
 
     // Create asphalt texture (procedural)
@@ -363,7 +363,7 @@ function CinematicRoad({ roadLength }: { roadLength: number }) {
             </mesh>
         </group>
     );
-}
+});
 
 // --- PHYSICS ENGINE WITH MULTIPLE CARS ---
 function PhysicsEngine({
@@ -374,20 +374,29 @@ function PhysicsEngine({
     onUpdate: (voltage: number, power: number, energy: number) => void;
 }) {
     const sensorsRef = useRef<{ pos: THREE.Vector3, stress: number }[]>([]);
+    // Use state for cars to ensure smooth rendering like TriboelectricSimulation
+    const [cars, setCars] = useState<{ id: number, x: number, lane: 0 | 1, speed: number, type: string }[]>([]);
     const carsRef = useRef<{ id: number, x: number, lane: 0 | 1, speed: number, type: string }[]>([]);
     const nextCarId = useRef(0);
     const lastSpawnTime = useRef(0);
     const energyRef = useRef(0);
+    const lastUpdateRef = useRef(0);
+
+    // Sync ref for physics calculations
+    useEffect(() => {
+        carsRef.current = cars;
+    }, [cars]);
 
     // Initialize sensors based on density parameter - two rows for each lane
     useEffect(() => {
         sensorsRef.current = [];
-        const sensorsPerTenMeters = params.sensorDensity;
-        const sensorGap = 10 / sensorsPerTenMeters;
-        const count = Math.floor(ROAD_LENGTH / sensorGap);
+        // Evenly divide the road: Equal spacing between sensors and edges
+        const totalSensors = Math.max(2, Math.round((ROAD_LENGTH / 10) * params.sensorDensity));
+        const gap = ROAD_LENGTH / (totalSensors + 1);
 
-        for (let i = 0; i < count; i++) {
-            const xPos = -ROAD_LENGTH / 2 + i * sensorGap;
+        for (let i = 0; i < totalSensors; i++) {
+            const xPos = -ROAD_LENGTH / 2 + gap * (i + 1);
+
             // Left lane sensors (lane 0)
             sensorsRef.current.push({
                 pos: new THREE.Vector3(xPos, -SENSOR_DEPTH - 0.3, -1.5),
@@ -403,34 +412,40 @@ function PhysicsEngine({
 
     useFrame((state, delta) => {
         const material = MATERIALS[params.material];
-        const currentTime = state.clock.elapsedTime;
+        const currentTime = Date.now();
 
         // Spawn cars based on traffic density
-        const spawnInterval = 60 / params.trafficDensity; // seconds between spawns
+        const spawnInterval = 60000 / params.trafficDensity; // ms between spawns
         if (currentTime - lastSpawnTime.current > spawnInterval) {
             const vehicleTypes = Object.values(VEHICLE_TYPES);
             const randomType = vehicleTypes[Math.floor(Math.random() * vehicleTypes.length)];
 
             const lane = (nextCarId.current % 2) as 0 | 1;
-            carsRef.current.push({
+            setCars(prev => [...prev, {
                 id: nextCarId.current++,
                 x: lane === 0 ? -ROAD_LENGTH / 2 : ROAD_LENGTH / 2,
                 lane: lane,
                 speed: params.vehicleSpeed / 3.6,
                 type: randomType
-            });
+            }]);
             lastSpawnTime.current = currentTime;
         }
 
-        // Move cars and remove those that passed the road
-        carsRef.current = carsRef.current.filter(car => {
-            // Lane 0 moves right (+x), Lane 1 moves left (-x)
-            car.x += (car.lane === 0 ? car.speed : -car.speed) * delta;
-            // Lane 0 removed at right end, Lane 1 removed at left end
-            return car.lane === 0 ? car.x < ROAD_LENGTH / 2 : car.x > -ROAD_LENGTH / 2;
-        });
+        // Move cars and filter
+        setCars(prev => prev.map(car => ({
+            ...car,
+            x: car.x + (car.lane === 0 ? car.speed : -car.speed) * delta
+        })).filter(car => car.lane === 0 ? car.x < ROAD_LENGTH / 2 : car.x > -ROAD_LENGTH / 2));
 
-        // Calculate sensor stress from all cars
+        // Use ref for physics updates to avoid dependency cycles, but render uses state
+        // Calculating interactions based on LATEST positions (from state update roughly)
+        // For physics, we can use the carsRef which is synced via useEffect, or just use the local calculation
+        // Since we just updated state, we can't observe it immediately in this frame.
+        // But for visual smoothness, state update is key. 
+        // For physics, we can iterate the previous known state or wait. 
+        // Let's use the local derived positions for physics to be accurate to the frame.
+
+        // Calculate sensor stress from all cars (using current positions)
         let totalVoltage = 0;
         let totalPower = 0;
 
@@ -438,6 +453,11 @@ function PhysicsEngine({
         sensorsRef.current.forEach(sensor => sensor.stress = 0);
 
         // Check each car's effect on sensors
+        // We use carsRef.current which holds the rendered cars from last commit
+        // Or better, we can approximate physics using the positions we just calculated?
+        // Actually, carsRef.current is updated in useEffect([cars]). 
+        // So it lags by one render. This is acceptable for 60fps simulation physics.
+
         carsRef.current.forEach(car => {
             const carLaneZ = car.lane === 0 ? -1.5 : 1.5; // Match car lane position
 
@@ -471,7 +491,12 @@ function PhysicsEngine({
         });
 
         energyRef.current += totalPower * delta / 3600;
-        onUpdate(totalVoltage, totalPower, energyRef.current);
+
+        // Throttle telemetry updates to avoid excessive React renders upstream
+        if (currentTime - lastUpdateRef.current > 100) {
+            onUpdate(totalVoltage, totalPower, energyRef.current);
+            lastUpdateRef.current = currentTime;
+        }
     });
 
     return (
@@ -499,13 +524,8 @@ function PhysicsEngine({
                 />
             ))}
 
-            {/* Render all cars */}
-            {carsRef.current.map(car => {
-                // Check if car is affecting any sensor
-                const isActive = sensorsRef.current.some(sensor => {
-                    const distance = Math.abs(sensor.pos.x - car.x);
-                    return distance < 2 && sensor.stress > 0.1;
-                });
+            {/* Render all cars using State */}
+            {cars.map(car => {
                 const laneZ = car.lane === 0 ? -1.5 : 1.5;
                 return (
                     <Car
@@ -513,7 +533,7 @@ function PhysicsEngine({
                         id={car.id}
                         x={car.x}
                         lane={car.lane}
-                        isActive={isActive}
+                        isActive={false}
                         speedKmh={params.vehicleSpeed}
                         type={car.type}
                         position={[car.x, -0.5, laneZ]}
@@ -542,7 +562,7 @@ export default function PiezoelectricSimulation() {
         energy: 0
     });
 
-    const handleUpdate = (voltage: number, power: number, energy: number) => {
+    const handleUpdate = useRef((voltage: number, power: number, energy: number) => {
         setStats({ voltage, power, energy });
 
         setTelemetry(prev => {
@@ -555,7 +575,7 @@ export default function PiezoelectricSimulation() {
             if (newData.length > 60) newData.shift();
             return newData;
         });
-    };
+    }).current;
 
     return (
         <div className="flex flex-col gap-6 w-full min-h-[600px]">
@@ -608,6 +628,8 @@ export default function PiezoelectricSimulation() {
                     <Environment preset="night" />
 
                     <OrbitControls
+                        autoRotate={true}
+                        autoRotateSpeed={0.5}
                         enableDamping
                         dampingFactor={0.05}
                         minDistance={8}

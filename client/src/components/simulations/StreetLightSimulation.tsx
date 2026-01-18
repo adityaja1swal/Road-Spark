@@ -431,7 +431,7 @@ export default function StreetLightSimulation() {
             <div className="w-full h-[70vh] min-h-[500px] rounded-2xl overflow-hidden bg-slate-900 relative shadow-2xl">
                 <Canvas shadows gl={{ antialias: true, toneMappingExposure: 1.1 }}>
                     <PerspectiveCamera makeDefault position={[0, 8, 20]} fov={50} />
-                    <OrbitControls maxPolarAngle={Math.PI / 2.1} minDistance={10} maxDistance={40} />
+                    <OrbitControls autoRotate={true} autoRotateSpeed={0.5} maxPolarAngle={Math.PI / 2.1} minDistance={10} maxDistance={40} />
                     <SimulationScene
                         timeOfDay={timeOfDay}
                         trafficDensity={trafficDensity}

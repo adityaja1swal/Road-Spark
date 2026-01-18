@@ -483,6 +483,8 @@ export default function TriboelectricSimulation() {
                     <pointLight position={[0, 10, 0]} intensity={0.5} color="#22d3ee" />
                     <Environment preset="sunset" />
                     <OrbitControls
+                        autoRotate={true}
+                        autoRotateSpeed={0.5}
                         enablePan={true}
                         minDistance={10}
                         maxDistance={50}

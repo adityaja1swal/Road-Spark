@@ -348,6 +348,7 @@ function PhysicsEngine({ params, onUpdate }: {
 
     const lastUpdateTime = useRef(Date.now());
     const simulationTime = useRef(0);
+    const lastSpawnTime = useRef(0);
     const nextCarId = useRef(0);
     const globalWindRef = useRef(0.5); // Base wind speed
 
@@ -401,48 +402,39 @@ function PhysicsEngine({ params, onUpdate }: {
         return () => clearInterval(interval);
     }, []);
 
-    // Spawn cars with smooth timing
-    useEffect(() => {
-        const interval = setInterval(() => {
-            const spawnInterval = 60 / params.trafficDensity * 1000;
+    // Spawn cars with smooth timing handled in useFrame now
+    // useEffect for cars removed to prevent conflict
 
-            setCars(prev => {
-                const now = Date.now();
-                if (now - simulationTime.current > spawnInterval) {
-                    simulationTime.current = now;
-
-                    const lane = (nextCarId.current % 2) as 0 | 1;
-                    const offset = Math.random() * 0.5; // For smooth movement variation
-
-                    // Random vehicle type selection
-                    const vehicleTypes = Object.values(VEHICLE_TYPES);
-                    const randomType = vehicleTypes[Math.floor(Math.random() * vehicleTypes.length)];
-
-                    return [...prev, {
-                        id: nextCarId.current++,
-                        x: lane === 0 ? -ROAD_LENGTH / 2 : ROAD_LENGTH / 2,
-                        lane,
-                        speed: params.vehicleSpeed / 3.6,
-                        offset,
-                        type: randomType
-                    }];
-                }
-                // Remove cars that have reached the end of their lane
-                return prev.filter(car => car.lane === 0 ? car.x < ROAD_LENGTH / 2 : car.x > -ROAD_LENGTH / 2);
-            });
-        }, 50); // More frequent updates for smoother motion
-
-        return () => clearInterval(interval);
-    }, [params.trafficDensity, params.vehicleSpeed]);
 
     useFrame((state, delta) => {
+        const currentTime = Date.now();
+        const spawnInterval = 60000 / params.trafficDensity;
+
+        // Spawn cars logic moved to useFrame for synchronization
+        if (currentTime - lastSpawnTime.current > spawnInterval) {
+            const lane = (nextCarId.current % 2) as 0 | 1;
+            const vehicleTypes = Object.values(VEHICLE_TYPES);
+            const randomType = vehicleTypes[Math.floor(Math.random() * vehicleTypes.length)];
+            const offset = Math.random() * 0.5;
+
+            setCars(prev => [...prev, {
+                id: nextCarId.current++,
+                x: lane === 0 ? -ROAD_LENGTH / 2 : ROAD_LENGTH / 2,
+                lane: lane,
+                speed: params.vehicleSpeed / 3.6,
+                offset,
+                type: randomType
+            }]);
+            lastSpawnTime.current = currentTime;
+        }
+
         // Update car positions with smooth movement
         setCars(prev =>
             prev.map(car => ({
                 ...car,
                 // Lane 0 moves right (+x), Lane 1 moves left (-x)
                 x: car.x + (car.lane === 0 ? car.speed : -car.speed) * delta * (0.8 + Math.sin(state.clock.elapsedTime + car.offset) * 0.1)
-            }))
+            })).filter(car => car.lane === 0 ? car.x < ROAD_LENGTH / 2 : car.x > -ROAD_LENGTH / 2)
         );
 
         // Calculate turbine physics with natural wind influence
@@ -592,7 +584,7 @@ function PhysicsEngine({ params, onUpdate }: {
                         id={car.id}
                         x={car.x}
                         lane={car.lane}
-                        isActive={getCarActiveStatus(car)}
+                        isActive={false}
                         speedKmh={params.vehicleSpeed}
                         type={car.type}
                         position={[car.x, -0.5, laneZ]}
@@ -682,6 +674,8 @@ export default function PolishedWindmillSimulation() {
                     <Environment preset="sunset" />
 
                     <OrbitControls
+                        autoRotate={true}
+                        autoRotateSpeed={0.5}
                         enablePan={true}
                         enableZoom={true}
                         enableRotate={true}

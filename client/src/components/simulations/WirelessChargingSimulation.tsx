@@ -647,6 +647,8 @@ export default function WirelessChargingSimulation() {
                     <pointLight position={[0, 5, 0]} intensity={0.4} color="#22d3ee" />
                     <Environment preset="sunset" />
                     <OrbitControls
+                        autoRotate={true}
+                        autoRotateSpeed={0.5}
                         enablePan={true}
                         minDistance={8}
                         maxDistance={40}
