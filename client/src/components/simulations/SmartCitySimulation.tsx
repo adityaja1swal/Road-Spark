@@ -25,6 +25,66 @@ const PIEZO_MATERIALS = {
     }
 };
 
+// --- CHARGE PARTICLES (From PiezoelectricSimulation) ---
+function ChargeParticles({
+    position,
+    stress,
+    material
+}: {
+    position: [number, number, number];
+    stress: number;
+    material: any;
+}) {
+    const particlesRef = useRef<THREE.Group>(null);
+    const particleCount = 20;
+
+    useFrame((state) => {
+        if (!particlesRef.current || stress < 0.01) return;
+
+        particlesRef.current.children.forEach((child, i) => {
+            const mesh = child as THREE.Mesh;
+            const mat = mesh.material as THREE.MeshBasicMaterial;
+
+            // Smooth particle drift along polarization axis
+            const drift = Math.sin(state.clock.elapsedTime * 2 + i) * stress * 0.1;
+            const isPositive = i % 2 === 0;
+            mesh.position.y = (isPositive ? 1 : -1) * drift;
+
+            // Pulsing opacity with exponential easing
+            const pulse = Math.pow(Math.sin(state.clock.elapsedTime * 3 + i), 2);
+            mat.opacity = stress * pulse * 0.8;
+        });
+    });
+
+    return (
+        <group ref={particlesRef} position={position}>
+            {Array.from({ length: particleCount }).map((_, i) => {
+                const isPositive = i % 2 === 0;
+                const angle = (i / particleCount) * Math.PI * 2;
+                const radius = 0.1;
+
+                return (
+                    <mesh
+                        key={i}
+                        position={[
+                            Math.cos(angle) * radius,
+                            0,
+                            Math.sin(angle) * radius
+                        ]}
+                    >
+                        <sphereGeometry args={[0.01, 8, 8]} />
+                        <meshBasicMaterial
+                            color={isPositive ? '#22d3ee' : '#f43f5e'}
+                            transparent
+                            opacity={0}
+                        />
+                    </mesh>
+                );
+            })}
+        </group>
+    );
+}
+
 // ---COMPONENT: StreetLight (Exact copy from StreetLightSimulation)---
 // --- COMPONENT: LampHead (The actual light fixture) ---
 function LampHead({ position, rotation, isOn }: { position?: [number, number, number], rotation?: [number, number, number], isOn: boolean }) {
@@ -256,45 +316,102 @@ function HAWT({ position, rpm, side, isActive, windStrength }: {
     );
 }
 
-// ---COMPONENT: PiezoSensor (From PiezoelectricSimulation) ---
-function PiezoSensor({ position, stress }: { position: [number, number, number], stress: number }) {
+// ---COMPONENT: PiezoSensor (Enhanced from PiezoelectricSimulation) ---
+const PiezoSensor = memo(function PiezoSensor({
+    position,
+    stress,
+    material = PIEZO_MATERIALS.PZT,
+    showParticles = true
+}: {
+    position: [number, number, number];
+    stress: number;
+    material?: any;
+    showParticles?: boolean;
+}) {
+    const meshRef = useRef<THREE.Mesh>(null);
     const glowRef = useRef<THREE.Mesh>(null);
-    const material = PIEZO_MATERIALS.PZT;
+    const deformationRef = useRef(0);
 
     useFrame((state, delta) => {
-        if (!glowRef.current) return;
+        if (!meshRef.current || !glowRef.current) return;
+
+        // Smooth sinusoidal deformation
+        const targetDeformation = stress * 0.15;
+        deformationRef.current += (targetDeformation - deformationRef.current) * delta * 8;
+
+        const scaleY = 1 - deformationRef.current;
+        meshRef.current.scale.setY(scaleY);
+
+        // Soft emissive bloom
         const mat = glowRef.current.material as THREE.MeshStandardMaterial;
-        // Pulse logic
-        mat.emissiveIntensity = stress > 0.05 ? 2.0 + stress * 8 : 0.3;
-        mat.opacity = 0.9 + stress * 0.1;
+        const targetIntensity = stress * 3;
+        const currentIntensity = mat.emissiveIntensity;
+        mat.emissiveIntensity += (targetIntensity - currentIntensity) * delta * 5;
+
+        // Gentle opacity pulse
+        mat.opacity = 0.05 + Math.sin(state.clock.elapsedTime * 2) * 0.05 + stress * 0.4;
     });
 
     return (
         <group position={position}>
-            <mesh renderOrder={1}>
-                <boxGeometry args={[1.0, 0.05, 1.0]} />
+            {/* Crystal structure - always visible, glows bright when compressed */}
+            <mesh ref={meshRef} renderOrder={1}>
+                <boxGeometry args={[1.0, 0.12, 1.0]} />
                 <meshStandardMaterial
                     color={stress > 0.1 ? material.emissiveColor : material.color}
                     transparent
-                    opacity={0.8}
+                    opacity={0.2}
+                    metalness={0.4}
+                    roughness={0.15}
+                    envMapIntensity={0.8}
                     emissive={stress > 0.05 ? material.emissiveColor : material.color}
-                    emissiveIntensity={stress > 0.05 ? stress * 4 : 0.3}
+                    emissiveIntensity={stress > 0.05 ? stress * 6 : 0.2}
+                    side={THREE.DoubleSide}
+                    depthWrite={false}
                 />
             </mesh>
-            {/* Particles on stress */}
+
+            {/* Emissive core - bright glow when compressed */}
+            <mesh ref={glowRef} position={[0, 0.06, 0]} renderOrder={2}>
+                <boxGeometry args={[0.75, 0.08, 0.75]} />
+                <meshStandardMaterial
+                    color={material.emissiveColor}
+                    emissive={material.emissiveColor}
+                    emissiveIntensity={2.0 + stress * 8} // Base glow 2.0, up to 10 when compressed
+                    transparent
+                    opacity={0.9 + stress * 0.1}
+                    side={THREE.DoubleSide}
+                    depthWrite={false}
+                />
+            </mesh>
+
+            {/* Charge particles */}
+            {showParticles && stress > 0.05 && (
+                <ChargeParticles
+                    position={[0, 0.2, 0]}
+                    stress={stress}
+                    material={material}
+                />
+            )}
+
+            {/* Electric field lines */}
             {stress > 0.1 && (
-                <group position={[0, 0.5, 0]}>
-                    {Array.from({ length: 5 }).map((_, i) => (
-                        <mesh key={i} position={[(Math.random() - 0.5), Math.random(), (Math.random() - 0.5)]}>
-                            <sphereGeometry args={[0.05]} />
-                            <meshBasicMaterial color={material.particleColor} transparent opacity={stress} />
+                <group>
+                    {[-0.2, 0, 0.2].map((x, i) => (
+                        <mesh key={i} position={[x, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+                            <cylinderGeometry args={[0.01, 0.01, 0.3, 8]} />
+                            <meshBasicMaterial
+                                color={material.particleColor}
+                                transparent
+                                opacity={stress * Math.sin(Date.now() * 0.002 + i) * 0.5}
+                            />
                         </mesh>
                     ))}
                 </group>
             )}
         </group>
     );
-}
+});
 
 // --- COMPONENT: TENGBump (Speed Breaker - Exact from TriboelectricSimulation) ---
 function TENGBump({ position, width, active, compression }: { position: [number, number, number], width: number, active: boolean, compression: number }) {
@@ -409,11 +526,11 @@ function SmartCityScene({ params, timeOfDay, onUpdate }: { params: any, timeOfDa
         for (let i = 0; i < 6; i++) {
             const x = -ROAD_LENGTH / 2 + 10 + i * gap;
             // Lane 0 & 1
-            sensors.push({ pos: new THREE.Vector3(x, 0.05, -(DIVIDER_WIDTH / 2 + LANE_WIDTH * 0.5)), stress: 0 });
-            sensors.push({ pos: new THREE.Vector3(x, 0.05, -(DIVIDER_WIDTH / 2 + LANE_WIDTH * 1.5)), stress: 0 });
+            sensors.push({ pos: new THREE.Vector3(x, 0.08, -(DIVIDER_WIDTH / 2 + LANE_WIDTH * 0.5)), stress: 0 });
+            sensors.push({ pos: new THREE.Vector3(x, 0.08, -(DIVIDER_WIDTH / 2 + LANE_WIDTH * 1.5)), stress: 0 });
             // Lane 2 & 3
-            sensors.push({ pos: new THREE.Vector3(x, 0.05, (DIVIDER_WIDTH / 2 + LANE_WIDTH * 0.5)), stress: 0 });
-            sensors.push({ pos: new THREE.Vector3(x, 0.05, (DIVIDER_WIDTH / 2 + LANE_WIDTH * 1.5)), stress: 0 });
+            sensors.push({ pos: new THREE.Vector3(x, 0.08, (DIVIDER_WIDTH / 2 + LANE_WIDTH * 0.5)), stress: 0 });
+            sensors.push({ pos: new THREE.Vector3(x, 0.08, (DIVIDER_WIDTH / 2 + LANE_WIDTH * 1.5)), stress: 0 });
         }
         setPiezoSensors(sensors);
     }, []);
@@ -602,7 +719,13 @@ function SmartCityScene({ params, timeOfDay, onUpdate }: { params: any, timeOfDa
 
             {/* Piezo Sensors */}
             {piezoSensors.map((s, i) => (
-                <PiezoSensor key={i} position={[s.pos.x, 0.02, s.pos.z]} stress={s.stress} />
+                <PiezoSensor
+                    key={i}
+                    position={[s.pos.x, s.pos.y, s.pos.z]}
+                    stress={s.stress}
+                    material={PIEZO_MATERIALS.PZT}
+                    showParticles={true}
+                />
             ))}
 
             {/* TENG Speed Breakers */}
