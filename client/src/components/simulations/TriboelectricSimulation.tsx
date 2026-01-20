@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { Card } from '@/components/ui/card';
 import { Slider } from '@/components/ui/slider';
 import { Label } from '@/components/ui/label';
-import { Zap, Activity, Car as CarIcon, Radio } from 'lucide-react';
+import { Zap, Activity, Car as CarIcon, Radio, Gauge } from 'lucide-react';
 import { Car, VEHICLE_TYPES } from '@/components/VehicleModels';
 
 // --- PHYSICAL CONSTANTS ---
@@ -50,6 +50,7 @@ interface SimulationParams {
     vehicleSpeed: number; // km/h
     trafficDensity: number; // vehicles per minute
     surfacePattern: number; // Nanostructure density (1-10)
+    simSpeed: number;
 }
 
 interface TelemetryData {
@@ -195,17 +196,20 @@ const TENGBump = memo(function TENGBump({ compression, chargeTop, chargeBottom, 
             )}
 
             {/* Road studs */}
+            {/* Road studs Lane 0 (Left->Right) */}
             {[-4, -3, -2].map((offset) => (
-                <group key={offset} position={[offset, 0, 0]}>
-                    <mesh position={[0, -0.13, -4.5]} receiveShadow>
-                        <boxGeometry args={[0.2, 0.05, 0.2]} />
-                        <meshStandardMaterial color="white" emissive="white" emissiveIntensity={0.5} />
-                    </mesh>
-                    <mesh position={[0, -0.13, 4.5]} receiveShadow>
-                        <boxGeometry args={[0.2, 0.05, 0.2]} />
-                        <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={0.5} />
-                    </mesh>
-                </group>
+                <mesh key={`L0-${offset}`} position={[offset, -0.13, -4.5]} receiveShadow>
+                    <boxGeometry args={[0.2, 0.05, 0.2]} />
+                    <meshStandardMaterial color="white" emissive="white" emissiveIntensity={0.5} />
+                </mesh>
+            ))}
+
+            {/* Road studs Lane 1 (Right->Left) */}
+            {[2, 3, 4].map((offset) => (
+                <mesh key={`L1-${offset}`} position={[offset, -0.13, 4.5]} receiveShadow>
+                    <boxGeometry args={[0.2, 0.05, 0.2]} />
+                    <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={0.5} />
+                </mesh>
             ))}
         </group>
     );
@@ -285,7 +289,8 @@ function PhysicsEngine({ params, onUpdate }: {
 
     useFrame((state, delta) => {
         const currentTime = Date.now();
-        const spawnInterval = 60000 / params.trafficDensity;
+        const effectiveDelta = delta * params.simSpeed;
+        const spawnInterval = (60000 / params.trafficDensity) / params.simSpeed;
 
         // Spawn cars
         if (currentTime - lastSpawnTime.current > spawnInterval) {
@@ -306,13 +311,16 @@ function PhysicsEngine({ params, onUpdate }: {
         // Move cars
         setCars(prev => prev.map(car => ({
             ...car,
-            x: car.x + (car.lane === 0 ? car.speed : -car.speed) * delta
+            x: car.x + (car.lane === 0 ? car.speed : -car.speed) * effectiveDelta
         })).filter(car => car.lane === 0 ? car.x < ROAD_LENGTH / 2 : car.x > -ROAD_LENGTH / 2));
 
         // TENG Physics Simulation
         const currentBump = { ...bumpRef.current };
         let isCarOnBump = false;
         let compressionForce = 0;
+
+        // Use effectiveDelta for physics interpolation
+        const physicsDelta = effectiveDelta;
 
         carsRef.current.forEach(car => {
             const distanceToBump = Math.abs(car.x);
@@ -329,14 +337,14 @@ function PhysicsEngine({ params, onUpdate }: {
         if (isCarOnBump && compressionForce > 0) {
             // Contact phase - compression increases
             const targetCompression = Math.min(1, compressionForce / (material.youngModulus * 0.01));
-            currentBump.compression = THREE.MathUtils.lerp(currentBump.compression, targetCompression, delta * 10);
-            currentBump.velocity = (targetCompression - currentBump.compression) / delta;
+            currentBump.compression = THREE.MathUtils.lerp(currentBump.compression, targetCompression, physicsDelta * 10);
+            currentBump.velocity = (targetCompression - currentBump.compression) / physicsDelta;
 
             // Contact electrification - charge builds up
             const contactArea = BUMP_WIDTH * ROAD_WIDTH * 0.8 * patternFactor;
             const maxCharge = material.surfaceChargeDensity * contactArea * currentBump.compression;
 
-            currentBump.chargeTop = THREE.MathUtils.lerp(currentBump.chargeTop, maxCharge, delta * 5);
+            currentBump.chargeTop = THREE.MathUtils.lerp(currentBump.chargeTop, maxCharge, physicsDelta * 5);
             currentBump.chargeBottom = -currentBump.chargeTop;
 
             // Separation decreases under compression
@@ -344,14 +352,14 @@ function PhysicsEngine({ params, onUpdate }: {
 
         } else {
             // Separation phase - layers separate
-            currentBump.compression = THREE.MathUtils.lerp(currentBump.compression, 0, delta * 8);
-            currentBump.velocity = -currentBump.compression / delta;
+            currentBump.compression = THREE.MathUtils.lerp(currentBump.compression, 0, physicsDelta * 8);
+            currentBump.velocity = -currentBump.compression / physicsDelta;
 
             // Separation increases as bump relaxes
-            currentBump.separation = THREE.MathUtils.lerp(currentBump.separation, 0.01, delta * 8);
+            currentBump.separation = THREE.MathUtils.lerp(currentBump.separation, 0.01, physicsDelta * 8);
 
             // Charge decreases as layers separate (but slowly to model residual charge)
-            currentBump.chargeTop = THREE.MathUtils.lerp(currentBump.chargeTop, 0, delta * 2);
+            currentBump.chargeTop = THREE.MathUtils.lerp(currentBump.chargeTop, 0, physicsDelta * 2);
             currentBump.chargeBottom = -currentBump.chargeTop;
         }
 
@@ -359,17 +367,33 @@ function PhysicsEngine({ params, onUpdate }: {
         const epsilon = EPSILON_0 * material.relativePermittivity;
         const area = BUMP_WIDTH * ROAD_WIDTH * 0.8;
         const capacitance = epsilon * area / Math.max(currentBump.separation, 0.001);
-        const voltage = Math.abs(currentBump.chargeTop * 1e-6) / Math.max(capacitance, 1e-12);
 
-        // Calculate current from dQ/dt (time-varying charge)
-        const chargeDelta = currentBump.chargeTop - bumpRef.current.chargeTop;
-        const current = Math.abs(chargeDelta * 1e-6 * area / Math.max(delta, 0.001));
+        // Raw physical values (High Voltage, Low Current)
+        const rawVoltage = Math.abs(currentBump.chargeTop * 1e-6) / Math.max(capacitance, 1e-12);
+        const chargeDelta = currentBump.chargeTop - bumpRef.current.chargeTop; // Charge change in microCoulombs
 
-        // Calculate power
+        // Fix: Removed incorrect multiplication by 'area' (chargeTop is already total charge in uC)
+        const rawCurrent = Math.abs(chargeDelta * 1e-6 / Math.max(delta, 0.001));
+
+        // Power Electronics Model (Buck Converter)
+        // Theoretical Basis: Conservation of Energy with efficiency loss
+        // P_out = P_in * Efficiency
+        // V_out = V_in / Ratio
+        // I_out = I_in * Ratio * Efficiency
+
+        const BUCK_RATIO = 250; // Step down ~10kV raw spikes to ~40V usable range
+        const CONVERSION_EFFICIENCY = 0.85; // Typical switching regulator efficiency
+
+        const voltage = rawVoltage / BUCK_RATIO;
+        const current = (rawCurrent * BUCK_RATIO) * CONVERSION_EFFICIENCY;
+
+        // Calculate power (P = V * I)
         const power = voltage * current;
 
-        // Accumulate energy
-        totalEnergy.current += power * delta;
+        // Energy Accumulation (J = W * s)
+        // Cap frame addition to prevent glitch-induced spikes
+        const energyAdd = Math.min(power * delta, 50);
+        totalEnergy.current = Math.min(totalEnergy.current + energyAdd, 99999);
 
         setBumpState(currentBump);
 
@@ -427,19 +451,30 @@ function PhysicsEngine({ params, onUpdate }: {
 }
 
 // --- MAIN COMPONENT ---
-export default function TriboelectricSimulation() {
+export default function TriboelectricSimulation({ simSpeed }: { simSpeed?: number }) {
     const [params, setParams] = useState<SimulationParams>({
         material: 'PDMS_PTFE',
         vehicleSpeed: 30,
         trafficDensity: 45,
-        surfacePattern: 7
+        surfacePattern: 7,
+        simSpeed: 1
     });
 
     const [telemetry, setTelemetry] = useState<TelemetryData[]>([]);
     const [stats, setStats] = useState({
         carsOnRoad: 0,
-        isBumpActive: false
+        isBumpActive: false,
+        voltage: 0,
+        power: 0,
+        energy: 0
     });
+
+    // Sync external simSpeed prop
+    useEffect(() => {
+        if (simSpeed !== undefined) {
+            setParams(p => ({ ...p, simSpeed }));
+        }
+    }, [simSpeed]);
 
     const handlePhysicsUpdate = useRef((data: TelemetryData) => {
         setTelemetry(prev => {
@@ -450,7 +485,10 @@ export default function TriboelectricSimulation() {
 
         setStats({
             carsOnRoad: data.carsOnRoad,
-            isBumpActive: data.isBumpActive
+            isBumpActive: data.isBumpActive,
+            voltage: data.voltage,
+            power: data.power,
+            energy: data.energy
         });
     }).current;
 
@@ -568,46 +606,69 @@ export default function TriboelectricSimulation() {
                                 Higher nanostructure density increases contact area
                             </div>
                         </div>
+
+
                     </div>
                 </Card>
 
-                <Card className="lg:col-span-2 p-6 bg-gradient-to-br from-slate-900/90 to-slate-800/90 border-slate-700">
+                <Card className="lg:col-span-2 p-6 bg-gradient-to-br from-slate-900/90 to-slate-800/90 border-slate-700 backdrop-blur-sm shadow-2xl">
                     <div className="flex items-center gap-3 mb-6">
-                        <div className="p-2 bg-cyan-500/20 rounded-lg">
-                            <Activity className="w-6 h-6 text-cyan-400" />
+                        <div className="p-2 bg-green-500/20 rounded-lg">
+                            <Gauge className="w-6 h-6 text-green-400" />
                         </div>
                         <div>
-                            <h3 className="font-bold text-lg">Simulation Status</h3>
-                            <p className="text-sm text-slate-400">Real-time activity</p>
+                            <h3 className="font-bold text-lg">Energy Harvesting</h3>
+                            <p className="text-sm text-slate-400">Real-time TENG output</p>
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className="bg-slate-800/50 p-6 rounded-lg">
-                            <div className="flex items-center gap-3 mb-3">
-                                <div className="p-2 bg-blue-500/20 rounded-lg">
-                                    <CarIcon className="w-5 h-5 text-blue-400" />
-                                </div>
-                                <span className="text-sm text-slate-400">Cars on Road</span>
+                    <div className="grid grid-cols-3 gap-4">
+                        <div className="p-4 rounded-xl bg-slate-800/50 border border-slate-700 flex flex-col items-center justify-center text-center hover:bg-slate-800/80 transition-colors">
+                            <div className="text-slate-400 text-sm mb-1 uppercase tracking-wider font-semibold">Voltage Peak</div>
+                            <div className="text-3xl font-bold text-cyan-400 font-mono">
+                                {stats.voltage.toFixed(2)}
+                                <span className="text-lg text-slate-500 ml-1">V</span>
                             </div>
-                            <div className="text-4xl font-bold text-blue-400">{stats.carsOnRoad}</div>
                         </div>
 
-                        <div className="bg-slate-800/50 p-6 rounded-lg">
-                            <div className="flex items-center gap-3 mb-3">
-                                <div className="p-2 bg-green-500/20 rounded-lg">
-                                    <Radio className={`w-5 h-5 ${stats.isBumpActive ? 'text-green-400' : 'text-slate-600'}`} />
-                                </div>
-                                <span className="text-sm text-slate-400">TENG Bump Status</span>
+                        <div className="p-4 rounded-xl bg-slate-800/50 border border-slate-700 flex flex-col items-center justify-center text-center hover:bg-slate-800/80 transition-colors">
+                            <div className="text-slate-400 text-sm mb-1 uppercase tracking-wider font-semibold">Instant Power</div>
+                            <div className="text-3xl font-bold text-emerald-400 font-mono">
+                                {stats.power.toFixed(2)}
+                                <span className="text-lg text-slate-500 ml-1">mW</span>
                             </div>
-                            <div className={`text-4xl font-bold ${stats.isBumpActive ? 'text-green-400' : 'text-slate-600'}`}>
-                                {stats.isBumpActive ? 'ACTIVE' : 'IDLE'}
+                        </div>
+
+                        <div className="p-4 rounded-xl bg-slate-800/50 border border-slate-700 flex flex-col items-center justify-center text-center hover:bg-slate-800/80 transition-colors">
+                            <div className="text-slate-400 text-sm mb-1 uppercase tracking-wider font-semibold">Total Energy</div>
+                            <div className="text-3xl font-bold text-amber-400 font-mono">
+                                {stats.energy.toFixed(2)}
+                                <span className="text-lg text-slate-500 ml-1">J</span>
                             </div>
+                        </div>
+                    </div>
+
+                    <div className="mt-4 grid grid-cols-2 gap-4">
+                        <div className="bg-slate-800/30 p-4 rounded-lg flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                                <CarIcon className="w-4 h-4 text-blue-400" />
+                                <span className="text-sm text-slate-400">Cars on Road</span>
+                            </div>
+                            <span className="font-bold text-blue-400">{stats.carsOnRoad}</span>
+                        </div>
+                        <div className="bg-slate-800/30 p-4 rounded-lg flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                                <Radio className={`w-4 h-4 ${stats.isBumpActive ? 'text-green-400' : 'text-slate-600'}`} />
+                                <span className="text-sm text-slate-400">Status</span>
+                            </div>
+                            <span className={`font-bold text-xs px-2 py-1 rounded ${stats.isBumpActive ? 'bg-green-500/20 text-green-400' : 'bg-slate-700 text-slate-400'}`}>
+                                {stats.isBumpActive ? 'GENERATING' : 'IDLE'}
+                            </span>
                         </div>
                     </div>
                 </Card>
 
-            </div>
-        </div>
+            </div >
+        </div >
     );
 }

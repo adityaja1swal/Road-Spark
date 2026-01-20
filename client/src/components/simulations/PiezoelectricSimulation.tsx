@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/card';
 import { Slider } from '@/components/ui/slider';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Activity } from 'lucide-react';
+import { Activity, Gauge, Zap } from 'lucide-react';
 import { Car, VEHICLE_TYPES } from '@/components/VehicleModels';
 
 // --- CINEMATIC CONSTANTS ---
@@ -54,6 +54,7 @@ interface SimulationParams {
     vehicleSpeed: number;
     trafficDensity: number;
     sensorDensity: number; // Sensors per 10 meters
+    simSpeed: number;
 }
 
 interface TelemetryData {
@@ -415,7 +416,10 @@ function PhysicsEngine({
         const currentTime = Date.now();
 
         // Spawn cars based on traffic density
-        const spawnInterval = 60000 / params.trafficDensity; // ms between spawns
+        const effectiveDelta = delta * params.simSpeed;
+
+        // Spawn cars based on traffic density
+        const spawnInterval = (60000 / params.trafficDensity) / params.simSpeed; // Adjust for sim speed
         if (currentTime - lastSpawnTime.current > spawnInterval) {
             const vehicleTypes = Object.values(VEHICLE_TYPES);
             const randomType = vehicleTypes[Math.floor(Math.random() * vehicleTypes.length)];
@@ -434,7 +438,7 @@ function PhysicsEngine({
         // Move cars and filter
         setCars(prev => prev.map(car => ({
             ...car,
-            x: car.x + (car.lane === 0 ? car.speed : -car.speed) * delta
+            x: car.x + (car.lane === 0 ? car.speed : -car.speed) * effectiveDelta
         })).filter(car => car.lane === 0 ? car.x < ROAD_LENGTH / 2 : car.x > -ROAD_LENGTH / 2));
 
         // Use ref for physics updates to avoid dependency cycles, but render uses state
@@ -547,12 +551,13 @@ function PhysicsEngine({
 }
 
 // --- MAIN COMPONENT ---
-export default function PiezoelectricSimulation() {
+export default function PiezoelectricSimulation({ simSpeed }: { simSpeed?: number }) {
     const [params, setParams] = useState<SimulationParams>({
         material: 'PZT',
         vehicleSpeed: 30,
         trafficDensity: 45,
-        sensorDensity: 3
+        sensorDensity: 3,
+        simSpeed: 1
     });
 
     const [telemetry, setTelemetry] = useState<TelemetryData[]>([]);
@@ -561,6 +566,13 @@ export default function PiezoelectricSimulation() {
         power: 0,
         energy: 0
     });
+
+    // Sync external simSpeed prop
+    useEffect(() => {
+        if (simSpeed !== undefined) {
+            setParams(p => ({ ...p, simSpeed }));
+        }
+    }, [simSpeed]);
 
     const handleUpdate = useRef((voltage: number, power: number, energy: number) => {
         setStats({ voltage, power, energy });
@@ -641,95 +653,123 @@ export default function PiezoelectricSimulation() {
 
                     <PhysicsEngine params={params} onUpdate={handleUpdate} />
                 </Canvas>
-
-                {/* Stats overlay */}
-                <div className="absolute top-4 right-4 px-6 py-4 bg-black/70 rounded-xl backdrop-blur-lg border border-white/10">
-                    <div className="grid grid-cols-3 gap-6 text-center">
-                        <div>
-                            <div className="text-xs text-cyan-400 uppercase tracking-wider mb-1">Voltage</div>
-                            <div className="text-2xl font-bold text-white">{stats.voltage.toFixed(2)} V</div>
-                        </div>
-                        <div>
-                            <div className="text-xs text-green-400 uppercase tracking-wider mb-1">Power</div>
-                            <div className="text-2xl font-bold text-white">{stats.power.toFixed(2)} mW</div>
-                        </div>
-                        <div>
-                            <div className="text-xs text-amber-400 uppercase tracking-wider mb-1">Energy</div>
-                            <div className="text-2xl font-bold text-white">{stats.energy.toFixed(4)} mWh</div>
-                        </div>
-                    </div>
-                </div>
             </div>
 
-            {/* Controls */}
-            <Card className="p-6 bg-gradient-to-br from-slate-900/90 to-slate-800/90 border-slate-700 backdrop-blur-sm">
-                <div className="flex items-center gap-3 mb-6">
-                    <div className="p-2 bg-cyan-500/20 rounded-lg">
-                        <Activity className="w-6 h-6 text-cyan-400" />
-                    </div>
-                    <h3 className="font-bold text-lg">Simulation Controls</h3>
-                </div>
 
-                <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-                    <div className="space-y-2">
-                        <Label>Material</Label>
-                        <Select
-                            value={params.material}
-                            onValueChange={(v) => setParams(p => ({ ...p, material: v as 'PZT' | 'Quartz' }))}
-                        >
-                            <SelectTrigger>
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="PZT">PZT (High Power)</SelectItem>
-                                <SelectItem value="Quartz">Quartz (Durable)</SelectItem>
-                            </SelectContent>
-                        </Select>
-                    </div>
 
-                    <div className="space-y-2">
-                        <div className="flex justify-between">
-                            <Label>Vehicle Speed</Label>
-                            <span className="text-sm font-mono">{params.vehicleSpeed} km/h</span>
+            {/* Controls & Dashboard */}
+            <div className="grid lg:grid-cols-3 gap-6">
+                {/* Controls */}
+                <Card className="p-6 bg-gradient-to-br from-slate-900/90 to-slate-800/90 border-slate-700 backdrop-blur-sm">
+                    <div className="flex items-center gap-3 mb-6">
+                        <div className="p-2 bg-cyan-500/20 rounded-lg">
+                            <Activity className="w-6 h-6 text-cyan-400" />
                         </div>
-                        <Slider
-                            value={[params.vehicleSpeed]}
-                            min={20}
-                            max={120}
-                            step={10}
-                            onValueChange={([v]) => setParams(p => ({ ...p, vehicleSpeed: v }))}
-                        />
+                        <h3 className="font-bold text-lg">Simulation Controls</h3>
                     </div>
 
-                    <div className="space-y-2">
-                        <div className="flex justify-between">
-                            <Label>Traffic Density</Label>
-                            <span className="text-sm font-mono">{params.trafficDensity} v/min</span>
+                    <div className="space-y-6">
+                        <div className="space-y-2">
+                            <Label>Material</Label>
+                            <Select
+                                value={params.material}
+                                onValueChange={(v) => setParams(p => ({ ...p, material: v as 'PZT' | 'Quartz' }))}
+                            >
+                                <SelectTrigger>
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="PZT">PZT (High Power)</SelectItem>
+                                    <SelectItem value="Quartz">Quartz (Durable)</SelectItem>
+                                </SelectContent>
+                            </Select>
                         </div>
-                        <Slider
-                            value={[params.trafficDensity]}
-                            min={5}
-                            max={60}
-                            step={5}
-                            onValueChange={([v]) => setParams(p => ({ ...p, trafficDensity: v }))}
-                        />
+
+                        <div className="space-y-2">
+                            <div className="flex justify-between">
+                                <Label>Vehicle Speed</Label>
+                                <span className="text-sm font-mono">{params.vehicleSpeed} km/h</span>
+                            </div>
+                            <Slider
+                                value={[params.vehicleSpeed]}
+                                min={20}
+                                max={120}
+                                step={10}
+                                onValueChange={([v]) => setParams(p => ({ ...p, vehicleSpeed: v }))}
+                            />
+                        </div>
+
+                        <div className="space-y-2">
+                            <div className="flex justify-between">
+                                <Label>Traffic Density</Label>
+                                <span className="text-sm font-mono">{params.trafficDensity} v/min</span>
+                            </div>
+                            <Slider
+                                value={[params.trafficDensity]}
+                                min={5}
+                                max={60}
+                                step={5}
+                                onValueChange={([v]) => setParams(p => ({ ...p, trafficDensity: v }))}
+                            />
+                        </div>
+
+                        <div className="space-y-2">
+                            <div className="flex justify-between">
+                                <Label>Sensor Density</Label>
+                                <span className="text-sm font-mono">{params.sensorDensity}/10m</span>
+                            </div>
+                            <Slider
+                                value={[params.sensorDensity]}
+                                min={1}
+                                max={8}
+                                step={1}
+                                onValueChange={([v]) => setParams(p => ({ ...p, sensorDensity: v }))}
+                            />
+                        </div>
+
+
+                    </div>
+                </Card>
+
+                {/* Energy Performance Stats */}
+                <Card className="lg:col-span-2 p-6 bg-gradient-to-br from-slate-900/90 to-slate-800/90 border-slate-700 backdrop-blur-sm shadow-2xl">
+                    <div className="flex items-center gap-3 mb-6">
+                        <div className="p-2 bg-green-500/20 rounded-lg">
+                            <Gauge className="w-6 h-6 text-green-400" />
+                        </div>
+                        <div>
+                            <h3 className="font-bold text-lg">Energy Harvesting</h3>
+                            <p className="text-sm text-slate-400">Real-time piezoelectric output</p>
+                        </div>
                     </div>
 
-                    <div className="space-y-2">
-                        <div className="flex justify-between">
-                            <Label>Sensor Density</Label>
-                            <span className="text-sm font-mono">{params.sensorDensity}/10m</span>
+                    <div className="grid grid-cols-3 gap-4">
+                        <div className="p-4 rounded-xl bg-slate-800/50 border border-slate-700 flex flex-col items-center justify-center text-center hover:bg-slate-800/80 transition-colors">
+                            <div className="text-slate-400 text-sm mb-1 uppercase tracking-wider font-semibold">Voltage Output</div>
+                            <div className="text-3xl font-bold text-cyan-400 font-mono">
+                                {stats.voltage.toFixed(2)}
+                                <span className="text-lg text-slate-500 ml-1">V</span>
+                            </div>
                         </div>
-                        <Slider
-                            value={[params.sensorDensity]}
-                            min={1}
-                            max={8}
-                            step={1}
-                            onValueChange={([v]) => setParams(p => ({ ...p, sensorDensity: v }))}
-                        />
+
+                        <div className="p-4 rounded-xl bg-slate-800/50 border border-slate-700 flex flex-col items-center justify-center text-center hover:bg-slate-800/80 transition-colors">
+                            <div className="text-slate-400 text-sm mb-1 uppercase tracking-wider font-semibold">Power Generated</div>
+                            <div className="text-3xl font-bold text-emerald-400 font-mono">
+                                {stats.power.toFixed(2)}
+                                <span className="text-lg text-slate-500 ml-1">mW</span>
+                            </div>
+                        </div>
+
+                        <div className="p-4 rounded-xl bg-slate-800/50 border border-slate-700 flex flex-col items-center justify-center text-center hover:bg-slate-800/80 transition-colors">
+                            <div className="text-slate-400 text-sm mb-1 uppercase tracking-wider font-semibold">Total Energy</div>
+                            <div className="text-3xl font-bold text-amber-400 font-mono">
+                                {stats.energy.toFixed(2)}
+                                <span className="text-lg text-slate-500 ml-1">mWh</span>
+                            </div>
+                        </div>
                     </div>
-                </div>
-            </Card>
-        </div>
+                </Card>
+            </div >
+        </div >
     );
 }

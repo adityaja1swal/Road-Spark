@@ -21,6 +21,8 @@ interface SimulationParams {
     vehicleSpeed: number;
     trafficDensity: number;
     evPercentage: number;
+    coilDensity: number; // 1-10 scale
+    simSpeed: number;
 }
 
 interface CarState {
@@ -68,16 +70,21 @@ const UndergroundCoil = memo(function UndergroundCoil({ position, isActive, powe
             <group position={[0, 0, 0]}>
                 {Array.from({ length: 8 }).map((_, i) => {
                     const radius = 0.75 - (i * 0.055);
-                    const opacity = 0.5; // Increased opacity for better visibility
+                    const isGlowing = isActive;
+
                     return (
                         <mesh key={i} position={[0, -0.02 + i * 0.008, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
                             <torusGeometry args={[radius, 0.022, 8, 32]} />
-                            <meshBasicMaterial
-                                color="#b45309"
+                            <meshStandardMaterial
+                                color={isGlowing ? "#06b6d4" : "#b45309"} // Cyan when active, Copper when idle
+                                emissive={isGlowing ? "#22d3ee" : "#000000"}
+                                emissiveIntensity={isGlowing ? 2.0 : 0}
                                 transparent
-                                opacity={opacity}
+                                opacity={isGlowing ? 0.9 : 0.5}
                                 side={THREE.DoubleSide}
                                 depthWrite={false}
+                                roughness={0.3}
+                                metalness={0.8}
                             />
                         </mesh>
                     );
@@ -390,13 +397,23 @@ function PhysicsEngine({ params, onUpdate }: {
     const lastUpdateTime = useRef(Date.now());
     const totalEnergyRef = useRef(0);
 
+
     // Initialize underground coils - one set per lane
     useEffect(() => {
-        const numCoils = Math.floor(ROAD_LENGTH / COIL_SPACING);
+        // Calculate spacing based on density (1-10)
+        // Density 1 = 15m spacing (sparse)
+        // Density 5 = 3m spacing (medium)
+        // Density 10 = 1.5m spacing (dense)
+        const spacing = 15 / Math.max(params.coilDensity, 1);
+
+        // Define COIL_SPACING for physics usage in other hooks via ref or updating logic
+        // We'll attach it to the coil state or just simpler: recalculate coils completely
+
+        const numCoils = Math.floor(ROAD_LENGTH / spacing);
         const initialCoils: CoilState[] = [];
 
         for (let i = 0; i < numCoils; i++) {
-            const position = -ROAD_LENGTH / 2 + (i + 0.5) * COIL_SPACING;
+            const position = -ROAD_LENGTH / 2 + (i + 0.5) * spacing;
             initialCoils.push({
                 position,
                 lane: 0,
@@ -413,54 +430,53 @@ function PhysicsEngine({ params, onUpdate }: {
 
         setCoils(initialCoils);
         coilsRef.current = initialCoils;
-    }, []);
+    }, [params.coilDensity]);
+
 
     useEffect(() => {
         carsRef.current = cars;
     }, [cars]);
 
     // Spawn vehicles (mix of EVs and regular cars)
-    useEffect(() => {
-        const interval = setInterval(() => {
-            setCars(prev => {
-                const spawnInterval = 60000 / params.trafficDensity;
-                const shouldSpawn = Math.random() < (50 / spawnInterval);
-
-                if (shouldSpawn) {
-                    const lane = (nextCarId.current % 2) as 0 | 1;
-                    const isEV = Math.random() * 100 < params.evPercentage;
-                    const color = VEHICLE_COLORS[Math.floor(Math.random() * VEHICLE_COLORS.length)];
-                    const vehicleTypes = Object.values(VEHICLE_TYPES);
-                    const type = vehicleTypes[Math.floor(Math.random() * vehicleTypes.length)];
-
-                    return [...prev, {
-                        id: nextCarId.current++,
-                        x: lane === 0 ? -ROAD_LENGTH / 2 : ROAD_LENGTH / 2,
-                        lane,
-                        speed: params.vehicleSpeed / 3.6,
-                        isEV,
-                        batteryLevel: isEV ? 50 + Math.random() * 10 : 0, // Start at 50-60%
-                        maxBattery: isEV ? 60 + Math.random() * 5 : 0, // Fixed max per car: 60-65%
-                        color,
-                        type
-                    }];
-                }
-
-                return prev.filter(car => car.lane === 0 ? car.x < ROAD_LENGTH / 2 : car.x > -ROAD_LENGTH / 2);
-            });
-        }, 50);
-
-        return () => clearInterval(interval);
-    }, [params.trafficDensity, params.vehicleSpeed, params.evPercentage]);
+    // Spawn cars with smooth timing handled in useFrame now
+    // useEffect for cars removed to prevent conflict
 
     useFrame((state, delta) => {
         const currentTime = Date.now();
+        const effectiveDelta = delta * params.simSpeed;
+        const spawnInterval = (60000 / params.trafficDensity) / params.simSpeed;
+
+        // Spawn logic moved to useFrame
+        const lastSpawn = (state.clock as any)._lastSpawn || 0;
+        if (state.clock.elapsedTime - lastSpawn > (spawnInterval / 1000)) { // spawnInterval is in ms
+            (state.clock as any)._lastSpawn = state.clock.elapsedTime;
+
+            setCars(prev => {
+                const lane = (nextCarId.current % 2) as 0 | 1;
+                const isEV = Math.random() * 100 < params.evPercentage;
+                const color = VEHICLE_COLORS[Math.floor(Math.random() * VEHICLE_COLORS.length)];
+                const vehicleTypes = Object.values(VEHICLE_TYPES);
+                const type = vehicleTypes[Math.floor(Math.random() * vehicleTypes.length)];
+
+                return [...prev, {
+                    id: nextCarId.current++,
+                    x: lane === 0 ? -ROAD_LENGTH / 2 : ROAD_LENGTH / 2,
+                    lane,
+                    speed: params.vehicleSpeed / 3.6,
+                    isEV,
+                    batteryLevel: isEV ? 50 + Math.random() * 10 : 0, // Start at 50-60%
+                    maxBattery: isEV ? 60 + Math.random() * 5 : 0, // Fixed max per car: 60-65%
+                    color,
+                    type
+                }];
+            });
+        }
 
         // Update car positions
         setCars(prev =>
             prev.map(car => ({
                 ...car,
-                x: car.x + (car.lane === 0 ? car.speed : -car.speed) * delta
+                x: car.x + (car.lane === 0 ? car.speed : -car.speed) * effectiveDelta
             }))
         );
 
@@ -468,14 +484,15 @@ function PhysicsEngine({ params, onUpdate }: {
         const updatedCoils = coilsRef.current.map(coil => {
             let isActive = false;
             let totalPower = 0;
+            const currentSpacing = 15 / Math.max(params.coilDensity, 1); // Get current spacing
 
             carsRef.current.forEach(car => {
                 if (car.isEV && car.lane === coil.lane) {
                     const distance = Math.abs(car.x - coil.position);
-                    if (distance < COIL_SPACING / 2) {
+                    if (distance < currentSpacing / 2) {
                         isActive = true;
 
-                        const proximityFactor = Math.max(0, 1 - (distance / (COIL_SPACING / 2)));
+                        const proximityFactor = Math.max(0, 1 - (distance / (currentSpacing / 2)));
                         const current = params.coilCurrent;
                         const airGap = 0.15;
 
@@ -504,8 +521,9 @@ function PhysicsEngine({ params, onUpdate }: {
         // Update EV battery levels
         setCars(prev => prev.map(car => {
             if (car.isEV) {
+                const currentSpacing = 15 / Math.max(params.coilDensity, 1);
                 const nearbyCoil = updatedCoils.find(c =>
-                    c.lane === car.lane && Math.abs(car.x - c.position) < COIL_SPACING / 2
+                    c.lane === car.lane && Math.abs(car.x - c.position) < currentSpacing / 2
                 );
                 if (nearbyCoil && nearbyCoil.power > 500) {
                     const chargeRate = (nearbyCoil.power / 150000) * delta * 100; // Changes over 2-3 seconds
@@ -520,9 +538,10 @@ function PhysicsEngine({ params, onUpdate }: {
 
         // Update metrics
         if (currentTime - lastUpdateTime.current > 100) {
+            const currentSpacing = 15 / Math.max(params.coilDensity, 1);
             const totalPower = updatedCoils.reduce((sum, c) => sum + c.power, 0);
             const chargingEVs = carsRef.current.filter(c => c.isEV &&
-                updatedCoils.some(coil => coil.isActive && Math.abs(c.x - coil.position) < COIL_SPACING / 2)
+                updatedCoils.some(coil => coil.isActive && Math.abs(c.x - coil.position) < currentSpacing / 2)
             ).length;
             const totalEVs = carsRef.current.filter(c => c.isEV).length;
             const regularCars = carsRef.current.filter(c => !c.isEV).length;
@@ -544,14 +563,16 @@ function PhysicsEngine({ params, onUpdate }: {
 
     const getCarChargingPower = (car: CarState): number => {
         if (!car.isEV) return 0;
-        const coil = coilsRef.current.find(c => Math.abs(car.x - c.position) < COIL_SPACING / 2);
+        const currentSpacing = 15 / Math.max(params.coilDensity, 1);
+        const coil = coilsRef.current.find(c => Math.abs(car.x - c.position) < currentSpacing / 2);
         return coil ? coil.power : 0;
     };
 
     const isCarCharging = (car: CarState): boolean => {
         if (!car.isEV) return false;
+        const currentSpacing = 15 / Math.max(params.coilDensity, 1);
         return coilsRef.current.some(c =>
-            c.isActive && c.lane === car.lane && Math.abs(car.x - c.position) < COIL_SPACING / 2
+            c.isActive && c.lane === car.lane && Math.abs(car.x - c.position) < currentSpacing / 2
         );
     };
 
@@ -599,12 +620,14 @@ function PhysicsEngine({ params, onUpdate }: {
 }
 
 // Main Component
-export default function WirelessChargingSimulation() {
+export default function WirelessChargingSimulation({ simSpeed }: { simSpeed?: number }) {
     const [params, setParams] = useState<SimulationParams>({
         coilCurrent: 120,
         vehicleSpeed: 30,
         trafficDensity: 45,
-        evPercentage: 60
+        evPercentage: 60,
+        coilDensity: 5, // Default medium density
+        simSpeed: 1
     });
 
     const [stats, setStats] = useState({
@@ -615,6 +638,13 @@ export default function WirelessChargingSimulation() {
         totalEnergy: 0,
         activeCoils: 0
     });
+
+    // Sync external simSpeed prop
+    useEffect(() => {
+        if (simSpeed !== undefined) {
+            setParams(p => ({ ...p, simSpeed }));
+        }
+    }, [simSpeed]);
 
     const handlePhysicsUpdate = useRef((data: any) => {
         setStats(data);
@@ -716,20 +746,22 @@ export default function WirelessChargingSimulation() {
 
                         <div className="space-y-3">
                             <div className="flex justify-between items-center">
-                                <Label className="text-sm font-medium">EV Percentage</Label>
-                                <span className="text-sm bg-slate-800 px-2 py-1 rounded">{params.evPercentage}%</span>
+                                <Label className="text-sm font-medium">Coil Density</Label>
+                                <span className="text-sm bg-slate-800 px-2 py-1 rounded">{params.coilDensity}/10</span>
                             </div>
                             <Slider
-                                value={[params.evPercentage]}
-                                min={0}
-                                max={100}
-                                step={10}
-                                onValueChange={([v]) => setParams(p => ({ ...p, evPercentage: v }))}
+                                value={[params.coilDensity]}
+                                min={1}
+                                max={10}
+                                step={1}
+                                onValueChange={([v]) => setParams(p => ({ ...p, coilDensity: v }))}
                             />
                             <div className="text-xs text-slate-400">
-                                Ratio of EVs to regular vehicles
+                                Number of charging coils per segment
                             </div>
                         </div>
+
+
                     </div>
                 </Card>
 
@@ -784,6 +816,22 @@ export default function WirelessChargingSimulation() {
                                 {stats.activeCoils}
                             </div>
                         </div>
+
+
+                    </div>
+
+                    <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-lg mb-6">
+                        <div className="flex gap-3">
+                            <div className="p-2 bg-emerald-500/20 rounded-full h-fit">
+                                <Battery className="w-4 h-4 text-emerald-400" />
+                            </div>
+                            <div className="space-y-1">
+                                <h4 className="text-sm font-semibold text-emerald-400">Battery Life Extension</h4>
+                                <p className="text-sm text-slate-300 leading-relaxed">
+                                    Continuous wireless charging significantly reduces charge-cycle depth, extending EV battery lifespan by reducing wear. This improvement minimizes charging downtime and enhances overall driving range and vehicle performance.
+                                </p>
+                            </div>
+                        </div>
                     </div>
 
                     <div className="p-4 bg-slate-800/30 rounded-lg">
@@ -808,7 +856,7 @@ export default function WirelessChargingSimulation() {
                         </div>
                     </div>
                 </Card>
-            </div>
-        </div>
+            </div >
+        </div >
     );
 }

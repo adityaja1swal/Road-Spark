@@ -6,8 +6,9 @@ import { Card } from '@/components/ui/card';
 import { Slider } from '@/components/ui/slider';
 import { Label } from '@/components/ui/label';
 import { Badge } from "@/components/ui/badge";
-import { Activity, Zap, Wind, Car as CarIcon, Sun, Moon, Play, Pause } from 'lucide-react';
+import { Activity, Zap, Wind, Car as CarIcon, Sun, Moon, Play, Pause, Eye, EyeOff } from 'lucide-react';
 import { Car, VEHICLE_TYPES } from '@/components/VehicleModels';
+import { Switch } from "@/components/ui/switch";
 
 // --- CONSTANTS ---
 const ROAD_LENGTH = 100;
@@ -26,64 +27,113 @@ const PIEZO_MATERIALS = {
 };
 
 // --- CHARGE PARTICLES (From PiezoelectricSimulation) ---
-function ChargeParticles({
-    position,
-    stress,
-    material
-}: {
-    position: [number, number, number];
-    stress: number;
-    material: any;
-}) {
-    const particlesRef = useRef<THREE.Group>(null);
-    const particleCount = 20;
+// --- COMPONENT: UndergroundCoil (From WirelessChargingSimulation) ---
+const UndergroundCoil = memo(function UndergroundCoil({ position, isActive }: { position: [number, number, number], isActive: boolean }) {
+    return (
+        <group position={position}>
+            {/* Ferrite core base - Raised slightly to avoid z-fighting with road surface at -0.05 */}
+            <mesh position={[0, -0.04, 0]} renderOrder={1}>
+                <cylinderGeometry args={[0.85, 0.85, 0.12, 16]} />
+                <meshStandardMaterial
+                    color="#1f2937"
+                    metalness={0.4}
+                    roughness={0.7}
+                    transparent
+                    opacity={0.3} // Faded
+                    side={THREE.DoubleSide}
+                    depthWrite={false}
+                />
+            </mesh>
 
-    useFrame((state) => {
-        if (!particlesRef.current || stress < 0.01) return;
+            {/* Glowing Copper Coils */}
+            <group position={[0, 0, 0]}>
+                {Array.from({ length: 8 }).map((_, i) => {
+                    const radius = 0.75 - (i * 0.055);
+                    const isGlowing = isActive;
+                    return (
+                        <mesh key={i} position={[0, -0.02 + i * 0.008, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
+                            <torusGeometry args={[radius, 0.022, 8, 32]} />
+                            <meshStandardMaterial
+                                color={isGlowing ? "#06b6d4" : "#b45309"}
+                                emissive={isGlowing ? "#22d3ee" : "#000000"}
+                                emissiveIntensity={isGlowing ? 2.0 : 0}
+                                transparent
+                                opacity={isGlowing ? 0.6 : 0.2} // Faded
+                                side={THREE.DoubleSide}
+                                depthWrite={false}
+                                roughness={0.3}
+                                metalness={0.8}
+                            />
+                        </mesh>
+                    );
+                })}
+            </group>
+        </group>
+    );
+});
 
-        particlesRef.current.children.forEach((child, i) => {
-            const mesh = child as THREE.Mesh;
-            const mat = mesh.material as THREE.MeshBasicMaterial;
+// --- COMPONENT: AutoChargingParticles (From WirelessChargingSimulation) ---
+const AutoChargingParticles = memo(function AutoChargingParticles({ intensity = 1 }: { intensity?: number }) {
+    const particlesRef = useRef<THREE.Points>(null);
+    const particleCount = 80; // Increased count
 
-            // Smooth particle drift along polarization axis
-            const drift = Math.sin(state.clock.elapsedTime * 2 + i) * stress * 0.1;
-            const isPositive = i % 2 === 0;
-            mesh.position.y = (isPositive ? 1 : -1) * drift;
+    const positions = useRef(new Float32Array(particleCount * 3));
+    const sizes = useRef(new Float32Array(particleCount));
+    const orbitalData = useRef(new Float32Array(particleCount * 4));
 
-            // Pulsing opacity with exponential easing
-            const pulse = Math.pow(Math.sin(state.clock.elapsedTime * 3 + i), 2);
-            mat.opacity = stress * pulse * 0.8;
-        });
+    useEffect(() => {
+        for (let i = 0; i < particleCount; i++) {
+            const i3 = i * 3;
+            const i4 = i * 4;
+            const radius = 1.0 + Math.random() * 0.8; // Wider radius
+            const angle = Math.random() * Math.PI * 2;
+            const height = 0.2 + Math.random() * 1.5; // Raised structure to be above ground
+            const speed = 1 + Math.random();
+
+            orbitalData.current[i4] = radius;
+            orbitalData.current[i4 + 1] = angle;
+            orbitalData.current[i4 + 2] = height;
+            orbitalData.current[i4 + 3] = speed;
+
+            positions.current[i3] = Math.cos(angle) * radius;
+            positions.current[i3 + 1] = height;
+            positions.current[i3 + 2] = Math.sin(angle) * radius;
+            sizes.current[i] = 0.15 + Math.random() * 0.1; // Larger particles
+        }
+    }, []);
+
+    useFrame((state, delta) => {
+        if (particlesRef.current) {
+            const pos = particlesRef.current.geometry.attributes.position.array as Float32Array;
+            for (let i = 0; i < particleCount; i++) {
+                const i3 = i * 3;
+                const i4 = i * 4;
+                let angle = orbitalData.current[i4 + 1];
+                const radius = orbitalData.current[i4];
+                const speed = orbitalData.current[i4 + 3];
+
+                angle += delta * speed;
+                orbitalData.current[i4 + 1] = angle;
+
+                pos[i3] = Math.cos(angle) * radius;
+                pos[i3 + 1] = orbitalData.current[i4 + 2] + Math.sin(state.clock.elapsedTime * 2 + i) * 0.1;
+                pos[i3 + 2] = Math.sin(angle) * radius;
+            }
+            particlesRef.current.geometry.attributes.position.needsUpdate = true;
+        }
     });
 
     return (
-        <group ref={particlesRef} position={position}>
-            {Array.from({ length: particleCount }).map((_, i) => {
-                const isPositive = i % 2 === 0;
-                const angle = (i / particleCount) * Math.PI * 2;
-                const radius = 0.1;
-
-                return (
-                    <mesh
-                        key={i}
-                        position={[
-                            Math.cos(angle) * radius,
-                            0,
-                            Math.sin(angle) * radius
-                        ]}
-                    >
-                        <sphereGeometry args={[0.01, 8, 8]} />
-                        <meshBasicMaterial
-                            color={isPositive ? '#22d3ee' : '#f43f5e'}
-                            transparent
-                            opacity={0}
-                        />
-                    </mesh>
-                );
-            })}
-        </group>
+        <points ref={particlesRef}>
+            <bufferGeometry>
+                <primitive attach="attributes-position" object={new THREE.BufferAttribute(positions.current, 3)} />
+                <primitive attach="attributes-size" object={new THREE.BufferAttribute(sizes.current, 1)} />
+            </bufferGeometry>
+            <pointsMaterial size={0.1} color="#22d3ee" transparent opacity={0.6} blending={THREE.AdditiveBlending} />
+        </points>
     );
-}
+});
+
 
 // ---COMPONENT: StreetLight (Exact copy from StreetLightSimulation)---
 // --- COMPONENT: LampHead (The actual light fixture) ---
@@ -286,10 +336,27 @@ function HAWT({ position, rpm, side, isActive, windStrength }: {
 
             {/* Rotor assembly (VAWT style) */}
             <group ref={rotorRef} position={[0, 4, 0]}>
+                {/* Central Shaft connecting to pole */}
+                <mesh position={[0, 0, 0]}>
+                    <cylinderGeometry args={[0.06, 0.06, 2.6]} />
+                    <meshStandardMaterial color="#64748b" metalness={0.8} roughness={0.2} />
+                </mesh>
+
                 {[0, 120, 240].map((angle, i) => (
                     <group key={i} rotation={[0, (angle * Math.PI) / 180, 0]}>
-                        <mesh position={[0.3, 0, 0]}>
-                            <boxGeometry args={[0.04, 1.2, 0.3]} />
+                        {/* Horizontal Struts (Arms) */}
+                        <mesh position={[0.3, 0.8, 0]} rotation={[0, 0, Math.PI / 2]}>
+                            <cylinderGeometry args={[0.04, 0.04, 0.6]} />
+                            <meshStandardMaterial color="#64748b" metalness={0.8} roughness={0.2} />
+                        </mesh>
+                        <mesh position={[0.3, -0.8, 0]} rotation={[0, 0, Math.PI / 2]}>
+                            <cylinderGeometry args={[0.04, 0.04, 0.6]} />
+                            <meshStandardMaterial color="#64748b" metalness={0.8} roughness={0.2} />
+                        </mesh>
+
+                        {/* Blade (Fin) */}
+                        <mesh position={[0.6, 0, 0]}>
+                            <boxGeometry args={[0.1, 2.5, 0.6]} />
                             <meshStandardMaterial
                                 color="#e2e8f0"
                                 emissive={isActive ? "#0ea5e9" : "#000000"}
@@ -312,6 +379,66 @@ function HAWT({ position, rpm, side, isActive, windStrength }: {
                     decay={2}
                 />
             )}
+        </group>
+    );
+}
+
+// --- CHARGE PARTICLES (From PiezoelectricSimulation) ---
+function ChargeParticles({
+    position,
+    stress,
+    material
+}: {
+    position: [number, number, number];
+    stress: number;
+    material: any;
+}) {
+    const particlesRef = useRef<THREE.Group>(null);
+    const particleCount = 20;
+
+    useFrame((state) => {
+        if (!particlesRef.current || stress < 0.01) return;
+
+        particlesRef.current.children.forEach((child, i) => {
+            const mesh = child as THREE.Mesh;
+            const mat = mesh.material as THREE.MeshBasicMaterial;
+
+            // Smooth particle drift along polarization axis
+            const drift = Math.sin(state.clock.elapsedTime * 2 + i) * stress * 0.1;
+            const isPositive = i % 2 === 0;
+            mesh.position.y = (isPositive ? 1 : -1) * drift;
+
+            // Pulsing opacity with exponential easing
+            const pulse = Math.pow(Math.sin(state.clock.elapsedTime * 3 + i), 2);
+            mat.opacity = stress * pulse * 0.8;
+        });
+    });
+
+    return (
+        <group ref={particlesRef} position={position}>
+            {Array.from({ length: particleCount }).map((_, i) => {
+                const isPositive = i % 2 === 0;
+                const angle = (i / particleCount) * Math.PI * 2;
+                const radius = 0.1;
+
+                return (
+                    <mesh
+                        key={i}
+                        position={[
+                            Math.cos(angle) * radius,
+                            0,
+                            Math.sin(angle) * radius
+                        ]}
+                    >
+                        <sphereGeometry args={[0.01, 8, 8]} />
+                        <meshBasicMaterial
+                            color={isPositive ? '#22d3ee' : '#f43f5e'}
+                            transparent
+                            opacity={0}
+                        />
+                    </mesh>
+                );
+            })}
         </group>
     );
 }
@@ -354,32 +481,34 @@ const PiezoSensor = memo(function PiezoSensor({
 
     return (
         <group position={position}>
-            {/* Crystal structure - always visible, glows bright when compressed */}
+            {/* Crystal structure - visible as a Square Plate */}
             <mesh ref={meshRef} renderOrder={1}>
-                <boxGeometry args={[1.0, 0.12, 1.0]} />
+                {/* Square shape (faded) */}
+                <boxGeometry args={[1.2, 0.05, 1.2]} />
                 <meshStandardMaterial
                     color={stress > 0.1 ? material.emissiveColor : material.color}
                     transparent
-                    opacity={0.2}
+                    opacity={0.15} // Faded
                     metalness={0.4}
                     roughness={0.15}
                     envMapIntensity={0.8}
                     emissive={stress > 0.05 ? material.emissiveColor : material.color}
-                    emissiveIntensity={stress > 0.05 ? stress * 6 : 0.2}
+                    emissiveIntensity={stress > 0.05 ? stress * 4 : 0.2}
                     side={THREE.DoubleSide}
                     depthWrite={false}
                 />
             </mesh>
 
             {/* Emissive core - bright glow when compressed */}
-            <mesh ref={glowRef} position={[0, 0.06, 0]} renderOrder={2}>
-                <boxGeometry args={[0.75, 0.08, 0.75]} />
+            <mesh ref={glowRef} position={[0, 0.03, 0]} renderOrder={2}>
+                {/* Square inner core */}
+                <boxGeometry args={[0.8, 0.06, 0.8]} />
                 <meshStandardMaterial
                     color={material.emissiveColor}
                     emissive={material.emissiveColor}
                     emissiveIntensity={2.0 + stress * 8} // Base glow 2.0, up to 10 when compressed
                     transparent
-                    opacity={0.9 + stress * 0.1}
+                    opacity={0.7 + stress * 0.1}
                     side={THREE.DoubleSide}
                     depthWrite={false}
                 />
@@ -516,6 +645,7 @@ function SmartCityScene({ params, timeOfDay, onUpdate }: { params: any, timeOfDa
 
     // Interactive Elements State
     const [piezoSensors, setPiezoSensors] = useState<{ pos: THREE.Vector3, stress: number }[]>([]);
+    const [chargingCoils, setChargingCoils] = useState<{ pos: THREE.Vector3, active: boolean }[]>([]);
     const [tengState, setTengState] = useState<{ leftActive: boolean, rightActive: boolean, compressions?: any }>({ leftActive: false, rightActive: false, compressions: { left: [0, 0], right: [0, 0] } });
 
     // Initialize layout
@@ -533,6 +663,21 @@ function SmartCityScene({ params, timeOfDay, onUpdate }: { params: any, timeOfDa
             sensors.push({ pos: new THREE.Vector3(x, 0.08, (DIVIDER_WIDTH / 2 + LANE_WIDTH * 1.5)), stress: 0 });
         }
         setPiezoSensors(sensors);
+
+        // Charging Coils: Placed in the center of lanes for EV charging
+        const coils = [];
+        const coilSpacing = 15;
+        // Interleave coils with piezo sensors or place them in different sections
+        for (let i = 0; i < 7; i++) {
+            const x = -ROAD_LENGTH / 2 + 5 + i * coilSpacing;
+            // Lane 0 & 3 (Outer)
+            coils.push({ pos: new THREE.Vector3(x, 0.02, -(DIVIDER_WIDTH / 2 + LANE_WIDTH * 1.5)), active: false });
+            coils.push({ pos: new THREE.Vector3(x, 0.02, (DIVIDER_WIDTH / 2 + LANE_WIDTH * 1.5)), active: false });
+            // Lane 1 & 2 (Inner)
+            coils.push({ pos: new THREE.Vector3(x, 0.02, -(DIVIDER_WIDTH / 2 + LANE_WIDTH * 0.5)), active: false });
+            coils.push({ pos: new THREE.Vector3(x, 0.02, (DIVIDER_WIDTH / 2 + LANE_WIDTH * 0.5)), active: false });
+        }
+        setChargingCoils(coils);
     }, []);
 
     useFrame((state, delta) => {
@@ -558,7 +703,8 @@ function SmartCityScene({ params, timeOfDay, onUpdate }: { params: any, timeOfDa
                 dir,
                 lane,
                 speed: (params.vehicleSpeed / 3.6) + Math.random() * 5,
-                type: Object.values(VEHICLE_TYPES)[Math.floor(Math.random() * 5)]
+                type: Object.values(VEHICLE_TYPES)[Math.floor(Math.random() * 5)],
+                isEV: Math.random() > 0.5 // 50% chance of being an EV
             }]);
         }
 
@@ -586,22 +732,28 @@ function SmartCityScene({ params, timeOfDay, onUpdate }: { params: any, timeOfDa
         let totalEnergy = 0;
         let activeBumps = { left: false, right: false };
 
-        // Reset sensors
-        const updatedSensors = piezoSensors.map(s => {
-            let maxStress = 0;
-            cars.forEach(c => {
-                const dx = Math.abs(c.x - s.pos.x);
-                const dz = Math.abs(c.z - s.pos.z);
-                if (dx < 2 && dz < 1) {
-                    const influence = Math.exp(-Math.pow(dx, 2));
-                    maxStress = Math.max(maxStress, influence);
-                }
+        // Only run physics if sensors are initialized to avoid overwriting state with empty arrays
+        if (piezoSensors.length > 0) {
+            // Reset sensors
+            const updatedSensors = piezoSensors.map(s => {
+                let maxStress = 0;
+                cars.forEach(c => {
+                    const dx = Math.abs(c.x - s.pos.x);
+                    const dz = Math.abs(c.z - s.pos.z);
+                    if (dx < 2 && dz < 1) {
+                        const influence = Math.exp(-Math.pow(dx, 2));
+                        maxStress = Math.max(maxStress, influence);
+                    }
+                });
+                // Decay
+                const newStress = Math.max(0, s.stress * 0.9 + maxStress * 0.5);
+                if (newStress > 0.1) totalEnergy += newStress * 0.1;
+                return { ...s, stress: newStress };
             });
-            // Decay
-            const newStress = Math.max(0, s.stress * 0.9 + maxStress * 0.5);
-            if (newStress > 0.1) totalEnergy += newStress * 0.1;
-            return { ...s, stress: newStress };
-        });
+
+            // Optimization: Only update if stress changes significantly? For now update always to keep animation smooth
+            setPiezoSensors(updatedSensors);
+        }
 
         // Check Speed Breakers and calculate compression
         const bumpPositions = [-25, 25];
@@ -609,15 +761,14 @@ function SmartCityScene({ params, timeOfDay, onUpdate }: { params: any, timeOfDa
 
         cars.forEach(c => {
             bumpPositions.forEach((bumpX, idx) => {
+                // ... (Existing logic same)
                 const distance = Math.abs(c.x - bumpX);
-                if (distance < 3) { // Within influence range
-                    const compressionFactor = Math.max(0, 1 - distance / 3); // 1 at center, 0 at edge
-                    // Left side bumps
+                if (distance < 3) {
+                    const compressionFactor = Math.max(0, 1 - distance / 3);
                     if (c.z < 0) {
                         bumpCompressions.left[idx] = Math.max(bumpCompressions.left[idx], compressionFactor);
                         if (compressionFactor > 0.3) activeBumps.left = true;
                     }
-                    // Right side
                     if (c.z > 0) {
                         bumpCompressions.right[idx] = Math.max(bumpCompressions.right[idx], compressionFactor);
                         if (compressionFactor > 0.3) activeBumps.right = true;
@@ -626,15 +777,27 @@ function SmartCityScene({ params, timeOfDay, onUpdate }: { params: any, timeOfDa
             });
         });
 
+        // Check Coils Activation
+        if (chargingCoils.length > 0) {
+            const updatedCoils = chargingCoils.map(coil => {
+                let active = false;
+                cars.forEach(c => {
+                    // Check if car is close to coil - Increased radius to 7m for early activation
+                    if (Math.abs(c.x - coil.pos.x) < 7 && Math.abs(c.z - coil.pos.z) < 2) {
+                        active = true;
+                    }
+                });
+                return { ...coil, active };
+            });
+            setChargingCoils(updatedCoils);
+        }
+
         // Store in state
         setTengState({
             leftActive: activeBumps.left,
             rightActive: activeBumps.right,
             compressions: bumpCompressions
         });
-
-        // Optimization: Don't update state every frame if no change visually important
-        setPiezoSensors(updatedSensors);
 
         if (Math.random() < 0.1) {
             onUpdate({ cars: cars.length, energy: totalEnergy, wind: params.windSpeed });
@@ -718,7 +881,7 @@ function SmartCityScene({ params, timeOfDay, onUpdate }: { params: any, timeOfDa
             </mesh>
 
             {/* Piezo Sensors */}
-            {piezoSensors.map((s, i) => (
+            {params.showPiezo && piezoSensors.map((s, i) => (
                 <PiezoSensor
                     key={i}
                     position={[s.pos.x, s.pos.y, s.pos.z]}
@@ -727,6 +890,12 @@ function SmartCityScene({ params, timeOfDay, onUpdate }: { params: any, timeOfDa
                     showParticles={true}
                 />
             ))}
+
+            {/* Wireless Charging Coils */}
+            {params.showCoils && chargingCoils.map((coil, i) => (
+                <UndergroundCoil key={`coil-${i}`} position={[coil.pos.x, coil.pos.y, coil.pos.z]} isActive={coil.active} />
+            ))}
+
 
             {/* TENG Speed Breakers */}
             {/* Left (-25, 25) */}
@@ -780,22 +949,42 @@ function SmartCityScene({ params, timeOfDay, onUpdate }: { params: any, timeOfDa
                     rotation={[0, c.dir === 1 ? Math.PI : 0, 0]}
                 // Add slight pitch rotation when going over bumps
                 // rotation={[c.y ? Math.sin(Date.now()/100)*0.05 : 0, c.dir === 1 ? 0 : Math.PI, 0]} 
-                />
+                >
+                    {/* Add EV charging particles - Always visible for EVs, brighter when charging */}
+                    {c.isEV && (
+                        <AutoChargingParticles
+                            intensity={
+                                chargingCoils.some(coil => coil.active && Math.abs(c.x - coil.pos.x) < 7 && Math.abs(c.z - coil.pos.z) < 2)
+                                    ? 2.0 // Charging intensity
+                                    : 0.3 // Idle intensity
+                            }
+                        />
+                    )}
+                </Car>
             ))}
         </group>
     );
 }
 
 // ---MAIN PAGE ---
-export default function SmartCitySimulation() {
+export default function SmartCitySimulation({ simSpeed: externalSimSpeed }: { simSpeed?: number }) {
     const [params, setParams] = useState({
         trafficDensity: 30, // vpm
         vehicleSpeed: 50, // km/h
         windSpeed: 5, // constant for now
         streetLightsMode: 'auto', // auto, on, off
         autoRotate: false,
-        timeSpeed: 1.0
+        timeSpeed: 1.0,
+        showPiezo: true,
+        showCoils: true
     });
+
+    // Sync external simSpeed prop
+    useEffect(() => {
+        if (externalSimSpeed !== undefined) {
+            setParams(p => ({ ...p, timeSpeed: externalSimSpeed }));
+        }
+    }, [externalSimSpeed]);
 
     // Time State
     const [timeOfDay, setTimeOfDay] = useState(12); // 0-24
@@ -884,17 +1073,42 @@ export default function SmartCitySimulation() {
                         />
                     </div>
 
-                    {/* Simulation Speed */}
+                    {/* Vehicle Speed Control */}
                     <div className="space-y-4">
                         <div className="flex justify-between">
-                            <Label>Simulation Speed</Label>
-                            <span className="text-xs text-slate-400">{params.timeSpeed}x</span>
+                            <Label>Vehicle Speed</Label>
+                            <span className="text-xs text-slate-400">{params.vehicleSpeed} km/h</span>
                         </div>
                         <Slider
-                            value={[params.timeSpeed]}
-                            min={1} max={2} step={0.25}
-                            onValueChange={([v]) => setParams(p => ({ ...p, timeSpeed: v }))}
+                            value={[params.vehicleSpeed]}
+                            min={20} max={120} step={5}
+                            onValueChange={([v]) => setParams(p => ({ ...p, vehicleSpeed: v }))}
                         />
+                    </div>
+
+
+                    {/* Simulation Speed */}
+
+
+                    {/* Visibility Controls */}
+                    <div className="space-y-4">
+                        <Label>Visibility Settings</Label>
+                        <div className="flex flex-col gap-3">
+                            <div className="flex items-center justify-between">
+                                <span className="text-sm text-slate-400">Piezo Plates</span>
+                                <Switch
+                                    checked={params.showPiezo}
+                                    onCheckedChange={(c) => setParams(p => ({ ...p, showPiezo: c }))}
+                                />
+                            </div>
+                            <div className="flex items-center justify-between">
+                                <span className="text-sm text-slate-400">Charging Coils</span>
+                                <Switch
+                                    checked={params.showCoils}
+                                    onCheckedChange={(c) => setParams(p => ({ ...p, showCoils: c }))}
+                                />
+                            </div>
+                        </div>
                     </div>
                 </div>
             </Card>

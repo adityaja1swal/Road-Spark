@@ -20,6 +20,7 @@ interface SimulationParams {
     vehicleDrag: number; // Cd
     turbineDist: number; // meters from road edge
     numTurbines: number; // Total turbines (distributed on both sides)
+    simSpeed: number;
 }
 
 interface TelemetryData {
@@ -39,6 +40,7 @@ interface TurbineState {
     side: 'left' | 'right';
     rotation: number; // Current rotation in radians
     rotationSpeed: number; // Current rotation speed in rad/s
+    currentWindSpeed: number; // Smoothed wind speed for stability
 }
 
 interface CarState {
@@ -82,7 +84,7 @@ function HAWT({ position, rpm, side, isActive, windStrength }: {
             <group position={position}>
                 {/* Pole from VAWT */}
                 <mesh position={[0, -1, 0]}>
-                    <cylinderGeometry args={[0.08, 0.1, 2]} />
+                    <cylinderGeometry args={[0.08, 0.1, 3]} />
                     <meshStandardMaterial
                         color="#64748b"
                         metalness={0.8}
@@ -92,10 +94,27 @@ function HAWT({ position, rpm, side, isActive, windStrength }: {
 
                 {/* Rotor assembly (VAWT style) */}
                 <group ref={rotorRef} position={[0, 0, 0]}>
+                    {/* Central Shaft connecting to pole */}
+                    <mesh position={[0, 0, 0]}>
+                        <cylinderGeometry args={[0.06, 0.06, 2.6]} />
+                        <meshStandardMaterial color="#64748b" metalness={0.8} roughness={0.2} />
+                    </mesh>
+
                     {[0, 120, 240].map((angle, i) => (
                         <group key={i} rotation={[0, (angle * Math.PI) / 180, 0]}>
-                            <mesh position={[0.3, 0, 0]}>
-                                <boxGeometry args={[0.04, 1.2, 0.3]} />
+                            {/* Horizontal Struts (Arms) */}
+                            <mesh position={[0.3, 0.8, 0]} rotation={[0, 0, Math.PI / 2]}>
+                                <cylinderGeometry args={[0.04, 0.04, 0.6]} />
+                                <meshStandardMaterial color="#64748b" metalness={0.8} roughness={0.2} />
+                            </mesh>
+                            <mesh position={[0.3, -0.8, 0]} rotation={[0, 0, Math.PI / 2]}>
+                                <cylinderGeometry args={[0.04, 0.04, 0.6]} />
+                                <meshStandardMaterial color="#64748b" metalness={0.8} roughness={0.2} />
+                            </mesh>
+
+                            {/* Blade (Fin) */}
+                            <mesh position={[0.6, 0, 0]}>
+                                <boxGeometry args={[0.1, 2.5, 0.6]} />
                                 <meshStandardMaterial
                                     color="#e2e8f0"
                                     emissive={isActive ? "#0ea5e9" : "#000000"}
@@ -323,7 +342,8 @@ function PhysicsEngine({ params, onUpdate }: {
                 x,
                 side: 'left',
                 rotation: 0,
-                rotationSpeed: 0
+                rotationSpeed: 0,
+                currentWindSpeed: 0
             });
         }
 
@@ -339,7 +359,8 @@ function PhysicsEngine({ params, onUpdate }: {
                 x,
                 side: 'right',
                 rotation: 0,
-                rotationSpeed: 0
+                rotationSpeed: 0,
+                currentWindSpeed: 0
             });
         }
 
@@ -350,7 +371,7 @@ function PhysicsEngine({ params, onUpdate }: {
     const simulationTime = useRef(0);
     const lastSpawnTime = useRef(0);
     const nextCarId = useRef(0);
-    const globalWindRef = useRef(0.5); // Base wind speed
+    const globalWindRef = useRef(0.2); // Base wind speed
 
     // Initialize turbines with natural wind
     useEffect(() => {
@@ -369,7 +390,8 @@ function PhysicsEngine({ params, onUpdate }: {
                 x,
                 side: 'left',
                 rotation: 0,
-                rotationSpeed: 0
+                rotationSpeed: 0,
+                currentWindSpeed: 0
             });
         }
 
@@ -385,7 +407,8 @@ function PhysicsEngine({ params, onUpdate }: {
                 x,
                 side: 'right',
                 rotation: 0,
-                rotationSpeed: 0
+                rotationSpeed: 0,
+                currentWindSpeed: 0
             });
         }
 
@@ -395,8 +418,8 @@ function PhysicsEngine({ params, onUpdate }: {
     // Natural wind variation
     useEffect(() => {
         const interval = setInterval(() => {
-            // Gentle wind variation
-            globalWindRef.current = 0.3 + Math.random() * 0.4;
+            // Gentle wind variation - Reduced to let cars dominate
+            globalWindRef.current = 0.1 + Math.random() * 0.2;
         }, 3000); // Change every 3 seconds
 
         return () => clearInterval(interval);
@@ -408,9 +431,12 @@ function PhysicsEngine({ params, onUpdate }: {
 
     useFrame((state, delta) => {
         const currentTime = Date.now();
-        const spawnInterval = 60000 / params.trafficDensity;
-
+        const effectiveDelta = delta * params.simSpeed;
         // Spawn cars logic moved to useFrame for synchronization
+        // To respect simSpeed, the interval check should be against simulation time, not real time.
+        // Or simply scale the interval check by simSpeed (faster interval for faster simSpeed).
+        const spawnInterval = (60000 / params.trafficDensity) / params.simSpeed;
+
         if (currentTime - lastSpawnTime.current > spawnInterval) {
             const lane = (nextCarId.current % 2) as 0 | 1;
             const vehicleTypes = Object.values(VEHICLE_TYPES);
@@ -433,7 +459,7 @@ function PhysicsEngine({ params, onUpdate }: {
             prev.map(car => ({
                 ...car,
                 // Lane 0 moves right (+x), Lane 1 moves left (-x)
-                x: car.x + (car.lane === 0 ? car.speed : -car.speed) * delta * (0.8 + Math.sin(state.clock.elapsedTime + car.offset) * 0.1)
+                x: car.x + (car.lane === 0 ? car.speed : -car.speed) * effectiveDelta * (0.8 + Math.sin(state.clock.elapsedTime + car.offset) * 0.1)
             })).filter(car => car.lane === 0 ? car.x < ROAD_LENGTH / 2 : car.x > -ROAD_LENGTH / 2)
         );
 
@@ -457,8 +483,8 @@ function PhysicsEngine({ params, onUpdate }: {
                         const proximityFactor = Math.pow(1 - (distance / 8), 1.5);
                         const vehicleEffect = params.vehicleDrag * (car.speed / 20);
 
-                        // Subtle effect: only 10-20% increase from cars
-                        const carEffect = vehicleEffect * proximityFactor * 0.2;
+                        // Strong effect: Cars significantly impact wind speed
+                        const carEffect = vehicleEffect * proximityFactor * 2.5;
                         carWindEffect += carEffect;
                         maxCarEffect = Math.max(maxCarEffect, carEffect);
                     }
@@ -466,11 +492,19 @@ function PhysicsEngine({ params, onUpdate }: {
             });
 
             // Combine natural wind and car effect
-            const totalWindSpeed = naturalWind + carWindEffect;
+            const targetWindSpeed = naturalWind + carWindEffect;
+
+            // Smooth wind speed transition (Attack/Decay)
+            // Rise fast when car passes, decay slow to bridge gaps
+            const attack = 3.0;
+            const decay = 0.5;
+            const smoothing = targetWindSpeed > turbine.currentWindSpeed ? attack : decay;
+
+            const smoothedWind = turbine.currentWindSpeed + (targetWindSpeed - turbine.currentWindSpeed) * delta * smoothing;
 
             // Smooth RPM response
             const maxRpm = 150; // Realistic HAWT RPM
-            const targetRpm = Math.min(maxRpm, totalWindSpeed * 25);
+            const targetRpm = Math.min(maxRpm, smoothedWind * 25);
 
             // Smooth acceleration with inertia
             const responseFactor = 0.8;
@@ -478,17 +512,18 @@ function PhysicsEngine({ params, onUpdate }: {
 
             // Calculate realistic power output
             const sweptArea = Math.PI * Math.pow(2.4, 2); // Blade length 2.4m
-            const windPower = 0.5 * AIR_DENSITY * sweptArea * Math.pow(totalWindSpeed, 3);
+            const windPower = 0.5 * AIR_DENSITY * sweptArea * Math.pow(smoothedWind, 3);
             const efficiency = 0.35; // Betz limit for HAWT
             const power = windPower * efficiency;
 
             return {
                 ...turbine,
                 rpm: Math.max(0, newRpm),
-                torque: totalWindSpeed * 0.1,
+                torque: smoothedWind * 0.1,
                 power: Math.max(0, power),
                 rotationSpeed: (newRpm * Math.PI) / 30,
-                rotation: turbine.rotation + turbine.rotationSpeed * delta
+                rotation: turbine.rotation + turbine.rotationSpeed * delta,
+                currentWindSpeed: smoothedWind
             };
         });
 
@@ -597,13 +632,14 @@ function PhysicsEngine({ params, onUpdate }: {
 
 // --- MAIN COMPONENT ---
 
-export default function PolishedWindmillSimulation() {
+export default function PolishedWindmillSimulation({ simSpeed }: { simSpeed?: number }) {
     const [params, setParams] = useState<SimulationParams>({
         trafficDensity: 45,
         vehicleSpeed: 30,
         vehicleDrag: 0.8,
         turbineDist: 2,
         numTurbines: 6,
+        simSpeed: 1
     });
 
     const [telemetry, setTelemetry] = useState<TelemetryData[]>([]);
@@ -614,6 +650,13 @@ export default function PolishedWindmillSimulation() {
         currentWind: 0,
         activeCars: 0
     });
+
+    // Sync external simSpeed prop
+    useEffect(() => {
+        if (simSpeed !== undefined) {
+            setParams(p => ({ ...p, simSpeed }));
+        }
+    }, [simSpeed]);
 
     // Handle physics updates
     const handlePhysicsUpdate = useRef((data: TelemetryData) => {
@@ -770,6 +813,8 @@ export default function PolishedWindmillSimulation() {
                                 className="w-full"
                             />
                         </div>
+
+
                     </div>
                 </Card>
 

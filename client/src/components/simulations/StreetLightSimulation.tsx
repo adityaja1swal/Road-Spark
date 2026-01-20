@@ -409,7 +409,7 @@ function SimulationScene({
     );
 }
 
-export default function StreetLightSimulation() {
+export default function StreetLightSimulation({ simSpeed: externalSimSpeed }: { simSpeed?: number }) {
     const [timeOfDay, setTimeOfDay] = useState(12); // Start at noon
     const [trafficDensity, setTrafficDensity] = useState(45);
     const [vehicleSpeed, setVehicleSpeed] = useState(30); // km/h
@@ -417,9 +417,21 @@ export default function StreetLightSimulation() {
     const [autoTime, setAutoTime] = useState(false);
 
     useEffect(() => {
+        // Auto-start time cycle
+        setAutoTime(true);
+    }, []);
+
+    // Sync external simSpeed prop
+    useEffect(() => {
+        if (externalSimSpeed !== undefined) {
+            setSimSpeed(externalSimSpeed);
+        }
+    }, [externalSimSpeed]);
+
+    useEffect(() => {
         if (!autoTime) return;
         const interval = setInterval(() => {
-            setTimeOfDay(prev => (prev + 0.1 * simSpeed) % 24);
+            setTimeOfDay(prev => (prev + 0.05 * simSpeed) % 24);
         }, 100);
         return () => clearInterval(interval);
     }, [autoTime, simSpeed]);
@@ -456,21 +468,7 @@ export default function StreetLightSimulation() {
                     </div>
                 </div>
 
-                {/* Speed Multiplier Overlay */}
-                <div className="absolute top-4 left-4 flex gap-2">
-                    {[1, 2, 3].map((speed) => (
-                        <button
-                            key={speed}
-                            onClick={() => setSimSpeed(speed)}
-                            className={`px-3 py-1.5 rounded-lg text-sm font-bold backdrop-blur-md transition-all ${simSpeed === speed
-                                ? 'bg-white text-black shadow-lg'
-                                : 'bg-black/40 text-white/70 hover:bg-black/60 hover:text-white'
-                                }`}
-                        >
-                            {speed}x
-                        </button>
-                    ))}
-                </div>
+
             </div>
 
             <Card className="p-6 bg-gradient-to-br from-slate-900/90 to-slate-800/90 border-slate-700 backdrop-blur-sm">
@@ -499,16 +497,7 @@ export default function StreetLightSimulation() {
                             }}
                             className="w-full"
                         />
-                        <button
-                            onClick={() => setAutoTime(!autoTime)}
-                            className={`w-full py-2 px-4 rounded-lg font-medium text-sm flex items-center justify-center gap-2 transition-colors ${autoTime
-                                ? 'bg-indigo-600 text-white hover:bg-indigo-500'
-                                : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
-                                }`}
-                        >
-                            {autoTime ? <Play className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4" />}
-                            {autoTime ? 'Pause Cycle' : 'Start Cycle'}
-                        </button>
+
                     </div>
 
                     {/* Traffic Density */}
