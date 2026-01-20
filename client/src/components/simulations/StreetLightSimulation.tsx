@@ -12,27 +12,16 @@ const ROAD_LENGTH = 40;
 const ROAD_WIDTH = 6;
 
 import { Car, VEHICLE_TYPES } from '@/components/VehicleModels';
+import { getStreetLightGlowTexture, getStreetLightBeamTexture, getAsphaltTexture } from './TextureUtils';
 
 // --- ROAD COMPONENT ---
 function CinematicRoad({ roadLength }: { roadLength: number }) {
     const roadTexture = useMemo(() => {
-        const canvas = document.createElement('canvas');
-        canvas.width = 512;
-        canvas.height = 512;
-        const ctx = canvas.getContext('2d')!;
-        ctx.fillStyle = '#334155';
-        ctx.fillRect(0, 0, 512, 512);
-        for (let i = 0; i < 5000; i++) {
-            const x = Math.random() * 512;
-            const y = Math.random() * 512;
-            const b = Math.random() * 50;
-            ctx.fillStyle = `rgba(${b}, ${b}, ${b}, 0.3)`;
-            ctx.fillRect(x, y, 2, 2);
-        }
-        const texture = new THREE.CanvasTexture(canvas);
-        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-        texture.repeat.set(roadLength / 4, ROAD_WIDTH / 4);
-        return texture;
+        const tex = getAsphaltTexture().clone();
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(roadLength / 4, ROAD_WIDTH / 4);
+        tex.needsUpdate = true;
+        return tex;
     }, [roadLength]);
 
     return (
@@ -79,39 +68,10 @@ function StreetLight({ position, isOn }: { position: [number, number, number]; i
     const seed = useMemo(() => Math.random() * 100, []);
 
     // Generate soft glow texture for "blur" effect
-    const glowTexture = useMemo(() => {
-        const canvas = document.createElement('canvas');
-        canvas.width = 128;
-        canvas.height = 128;
-        const ctx = canvas.getContext('2d')!;
-        const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-        gradient.addColorStop(0, 'rgba(255, 253, 240, 1)'); // Warm White
-        gradient.addColorStop(0.4, 'rgba(255, 250, 220, 0.4)');
-        gradient.addColorStop(0.7, 'rgba(255, 255, 255, 0.05)');
-        gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = gradient;
-        ctx.fillRect(0, 0, 128, 128);
-        return new THREE.CanvasTexture(canvas);
-    }, []);
+    const glowTexture = useMemo(() => getStreetLightGlowTexture(), []);
 
     // Generate beam texture for soft vertical fade
-    const beamTexture = useMemo(() => {
-        const canvas = document.createElement('canvas');
-        canvas.width = 32;
-        canvas.height = 256;
-        const ctx = canvas.getContext('2d')!;
-        const gradient = ctx.createLinearGradient(0, 0, 0, 256);
-        gradient.addColorStop(0, 'rgba(255, 255, 255, 0)'); // Top tip (faded slightly to avoid sharp point)
-        gradient.addColorStop(0.1, 'rgba(255, 255, 255, 0.8)'); // Bright near source
-        gradient.addColorStop(0.8, 'rgba(255, 255, 255, 0.1)'); // Fading down
-        gradient.addColorStop(1, 'rgba(255, 255, 255, 0)'); // Bottom transparent
-        ctx.fillStyle = gradient;
-        ctx.fillRect(0, 0, 32, 256);
-        const tex = new THREE.CanvasTexture(canvas);
-        tex.minFilter = THREE.LinearFilter;
-        tex.magFilter = THREE.LinearFilter;
-        return tex;
-    }, []);
+    const beamTexture = useMemo(() => getStreetLightBeamTexture(), []);
 
     // Throttle animation updates to ~20fps for better performance
     const lastUpdateTimeRef = useRef(0);
@@ -372,7 +332,7 @@ function SimulationScene({
             />
 
             {/* HDR Environment for realistic lighting and reflections */}
-            <Environment preset={isNight ? "night" : "sunset"} />
+            <Environment preset="sunset" environmentIntensity={isNight ? 0.05 : 1} />
 
             {isNight && <Stars radius={100} depth={50} count={5000} factor={4} saturation={0} fade speed={1} />}
 

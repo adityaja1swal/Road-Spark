@@ -7,6 +7,7 @@ import { Slider } from '@/components/ui/slider';
 import { Label } from '@/components/ui/label';
 import { Zap, Activity, Gauge, Battery, Car as CarIcon } from 'lucide-react';
 import { Car, VEHICLE_TYPES, VEHICLE_COLORS } from '@/components/VehicleModels';
+import { getAsphaltTexture } from './TextureUtils';
 
 // --- CONSTANTS ---
 const ROAD_LENGTH = 60;
@@ -323,13 +324,21 @@ const EVAddons = memo(function EVAddons({ isCharging, chargingPower, batteryLeve
 
 // Road with transparent section
 const Road = memo(function Road() {
+    const roadTexture = useMemo(() => {
+        const tex = getAsphaltTexture().clone();
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(ROAD_LENGTH / 4, ROAD_WIDTH / 4);
+        tex.needsUpdate = true;
+        return tex;
+    }, []);
+
     return (
         <group position={[0, -0.5, 0]}>
             {/* Main road surface - more transparent to better see underground */}
             <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
                 <planeGeometry args={[ROAD_LENGTH, ROAD_WIDTH]} />
                 <meshStandardMaterial
-                    color="#334155"
+                    map={roadTexture}
                     roughness={0.9}
                     metalness={0.1}
                     transparent
@@ -477,7 +486,7 @@ function PhysicsEngine({ params, onUpdate }: {
             prev.map(car => ({
                 ...car,
                 x: car.x + (car.lane === 0 ? car.speed : -car.speed) * effectiveDelta
-            }))
+            })).filter(car => car.lane === 0 ? car.x < ROAD_LENGTH / 2 : car.x > -ROAD_LENGTH / 2)
         );
 
         // Calculate charging for EVs over coils - match car lane with coil lane

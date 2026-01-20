@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Activity, Gauge, Zap } from 'lucide-react';
 import { Car, VEHICLE_TYPES } from '@/components/VehicleModels';
+import { getAsphaltTexture } from './TextureUtils';
 
 // --- CINEMATIC CONSTANTS ---
 const ROAD_LENGTH = 40;
@@ -283,29 +284,11 @@ const CinematicRoad = memo(function CinematicRoad({ roadLength }: { roadLength: 
 
     // Create asphalt texture (procedural)
     const roadTexture = useMemo(() => {
-        const canvas = document.createElement('canvas');
-        canvas.width = 512;
-        canvas.height = 512;
-        const ctx = canvas.getContext('2d')!;
-
-        // Base asphalt color
-        ctx.fillStyle = '#334155';
-        ctx.fillRect(0, 0, 512, 512);
-
-        // Add noise for roughness
-        for (let i = 0; i < 5000; i++) {
-            const x = Math.random() * 512;
-            const y = Math.random() * 512;
-            const brightness = Math.random() * 50;
-            ctx.fillStyle = `rgba(${brightness}, ${brightness}, ${brightness}, 0.3)`;
-            ctx.fillRect(x, y, 2, 2);
-        }
-
-        const texture = new THREE.CanvasTexture(canvas);
-        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-        texture.repeat.set(roadLength / 4, ROAD_WIDTH / 4);
-
-        return texture;
+        const tex = getAsphaltTexture().clone();
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(roadLength / 4, ROAD_WIDTH / 4);
+        tex.needsUpdate = true;
+        return tex;
     }, [roadLength]);
 
     return (

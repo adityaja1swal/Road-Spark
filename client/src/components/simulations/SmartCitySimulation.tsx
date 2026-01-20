@@ -10,6 +10,8 @@ import { Activity, Zap, Wind, Car as CarIcon, Sun, Moon, Play, Pause, Eye, EyeOf
 import { Car, VEHICLE_TYPES } from '@/components/VehicleModels';
 import { Switch } from "@/components/ui/switch";
 
+import { getStreetLightGlowTexture, getStreetLightBeamTexture } from './TextureUtils';
+
 // --- CONSTANTS ---
 const ROAD_LENGTH = 100;
 const LANE_WIDTH = 5;
@@ -147,38 +149,8 @@ function LampHead({ position, rotation, isOn }: { position?: [number, number, nu
     const seed = useMemo(() => Math.random() * 100, []);
 
     // Textures
-    const glowTexture = useMemo(() => {
-        const canvas = document.createElement('canvas');
-        canvas.width = 128;
-        canvas.height = 128;
-        const ctx = canvas.getContext('2d')!;
-        const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-        gradient.addColorStop(0, 'rgba(255, 253, 240, 1)');
-        gradient.addColorStop(0.4, 'rgba(255, 250, 220, 0.4)');
-        gradient.addColorStop(0.7, 'rgba(255, 255, 255, 0.05)');
-        gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = gradient;
-        ctx.fillRect(0, 0, 128, 128);
-        return new THREE.CanvasTexture(canvas);
-    }, []);
-
-    const beamTexture = useMemo(() => {
-        const canvas = document.createElement('canvas');
-        canvas.width = 32;
-        canvas.height = 256;
-        const ctx = canvas.getContext('2d')!;
-        const gradient = ctx.createLinearGradient(0, 0, 0, 256);
-        gradient.addColorStop(0, 'rgba(255, 255, 255, 0)');
-        gradient.addColorStop(0.1, 'rgba(255, 255, 255, 0.8)');
-        gradient.addColorStop(0.8, 'rgba(255, 255, 255, 0.1)');
-        gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        ctx.fillStyle = gradient;
-        ctx.fillRect(0, 0, 32, 256);
-        const tex = new THREE.CanvasTexture(canvas);
-        tex.minFilter = THREE.LinearFilter;
-        tex.magFilter = THREE.LinearFilter;
-        return tex;
-    }, []);
+    const glowTexture = useMemo(() => getStreetLightGlowTexture(), []);
+    const beamTexture = useMemo(() => getStreetLightBeamTexture(), []);
 
     useFrame(({ clock }) => {
         if (isOn) {
@@ -822,7 +794,7 @@ function SmartCityScene({ params, timeOfDay, onUpdate }: { params: any, timeOfDa
                 shadow-camera-left={-50} shadow-camera-right={50} shadow-camera-top={50} shadow-camera-bottom={-50}
                 color={isNight ? "#d0dce8" : "#ffffff"}
             />
-            <Environment preset={isNight ? "night" : "city"} />
+            <Environment preset="city" environmentIntensity={isNight ? 0.2 : 1} />
             {isNight && <Stars radius={100} depth={50} count={5000} factor={4} saturation={0} fade speed={1} />}
 
             {/* Road Surface */}

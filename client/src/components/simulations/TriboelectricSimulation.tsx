@@ -7,6 +7,7 @@ import { Slider } from '@/components/ui/slider';
 import { Label } from '@/components/ui/label';
 import { Zap, Activity, Car as CarIcon, Radio, Gauge } from 'lucide-react';
 import { Car, VEHICLE_TYPES } from '@/components/VehicleModels';
+import { getAsphaltTexture } from './TextureUtils';
 
 // --- PHYSICAL CONSTANTS ---
 const ROAD_LENGTH = 60;
@@ -217,11 +218,19 @@ const TENGBump = memo(function TENGBump({ compression, chargeTop, chargeBottom, 
 
 // --- ROAD COMPONENT ---
 const Road = memo(function Road() {
+    const roadTexture = useMemo(() => {
+        const tex = getAsphaltTexture().clone();
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(ROAD_LENGTH / 4, ROAD_WIDTH / 4);
+        tex.needsUpdate = true;
+        return tex;
+    }, []);
+
     return (
         <group position={[0, -0.5, 0]}>
             <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
                 <planeGeometry args={[ROAD_LENGTH, ROAD_WIDTH]} />
-                <meshStandardMaterial color="#334155" roughness={0.9} metalness={0.1} />
+                <meshStandardMaterial map={roadTexture} roughness={0.9} metalness={0.1} />
             </mesh>
 
             {Array.from({ length: Math.floor(ROAD_LENGTH / 4) }).map((_, i) => {

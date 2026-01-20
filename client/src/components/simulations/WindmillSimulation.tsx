@@ -7,6 +7,7 @@ import { Slider } from '@/components/ui/slider';
 import { Label } from '@/components/ui/label';
 import { Gauge, Activity, Zap, RefreshCw, WindIcon } from 'lucide-react';
 import { Car, VEHICLE_TYPES } from '@/components/VehicleModels';
+import { getAsphaltTexture } from './TextureUtils';
 
 // --- REALISTIC PHYSICS CONSTANTS ---
 const AIR_DENSITY = 1.225; // kg/m^3
@@ -144,7 +145,7 @@ function HAWT({ position, rpm, side, isActive, windStrength }: {
 
 
 // Enhanced Road with animated details and better dimensions
-function Road() {
+const Road = React.memo(function Road() {
     const lineRefs = useRef<THREE.Mesh[]>([]);
 
     useFrame((state) => {
@@ -157,13 +158,21 @@ function Road() {
         });
     });
 
+    const roadTexture = useMemo(() => {
+        const tex = getAsphaltTexture().clone();
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(ROAD_LENGTH / 4, ROAD_WIDTH / 4);
+        tex.needsUpdate = true;
+        return tex;
+    }, []);
+
     return (
         <group position={[0, -0.5, 0]}>
             {/* Main road surface with subtle texture */}
             <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
                 <planeGeometry args={[ROAD_LENGTH, ROAD_WIDTH]} />
                 <meshStandardMaterial
-                    color="#334155"
+                    map={roadTexture}
                     roughness={0.9}
                     metalness={0.1}
                 />
@@ -224,7 +233,7 @@ function Road() {
             </mesh>
         </group>
     );
-}
+});
 
 // Atmospheric particles for wind visualization (optimized)
 function WindParticles({ windStrength = 1 }: { windStrength?: number }) {
