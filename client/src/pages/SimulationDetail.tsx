@@ -20,7 +20,7 @@ interface SimulationDetailProps {
 
 export default function SimulationDetail({ params }: SimulationDetailProps) {
     const [, setLocation] = useLocation();
-    const [isPaused, setIsPaused] = useState(false);
+    const [simSpeed, setSimSpeed] = useState(1);
     const [simulationId, setSimulationId] = useState<string>('');
 
     useEffect(() => {
@@ -133,20 +133,20 @@ export default function SimulationDetail({ params }: SimulationDetailProps) {
     const currentSim = simulations[simulationId] || simulations.windmill;
 
     // Dynamically render the simulation component
-    const SimulationComponent = () => {
+    const renderSimulation = () => {
         switch (simulationId) {
             case 'windmill':
-                return <WindmillSimulation />;
+                return <WindmillSimulation simSpeed={simSpeed} />;
             case 'piezoelectric':
-                return <PiezoelectricSimulation />;
+                return <PiezoelectricSimulation simSpeed={simSpeed} />;
             case 'triboelectric':
-                return <TriboelectricSimulation />;
+                return <TriboelectricSimulation simSpeed={simSpeed} />;
             case 'wireless':
-                return <WirelessChargingSimulation />;
+                return <WirelessChargingSimulation simSpeed={simSpeed} />;
             case 'streetlights':
-                return <StreetLightSimulation />;
+                return <StreetLightSimulation simSpeed={simSpeed} />;
             case 'combined':
-                return <SmartCitySimulation />;
+                return <SmartCitySimulation simSpeed={simSpeed} />;
             default:
                 return <div>Simulation not found</div>;
         }
@@ -207,30 +207,27 @@ export default function SimulationDetail({ params }: SimulationDetailProps) {
                             <div className="flex items-center justify-between mb-4">
                                 <h2 className="text-xl font-bold">Live Simulation</h2>
                                 <div className="flex gap-2">
-                                    <Button
-                                        variant={isPaused ? "default" : "outline"}
-                                        size="sm"
-                                        onClick={() => setIsPaused(!isPaused)}
-                                    >
-                                        {isPaused ? (
-                                            <>
-                                                <Play className="w-4 h-4 mr-2" />
-                                                Continue
-                                            </>
-                                        ) : (
-                                            <>
-                                                <Pause className="w-4 h-4 mr-2" />
-                                                Pause
-                                            </>
-                                        )}
-                                    </Button>
+                                    {[1, 1.25, 1.5, 1.75, 2].map((speed) => (
+                                        <button
+                                            key={speed}
+                                            onClick={() => setSimSpeed(speed)}
+                                            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${simSpeed === speed
+                                                ? 'bg-primary text-primary-foreground shadow-md'
+                                                : 'bg-muted text-muted-foreground hover:bg-muted/80'
+                                                }`}
+                                        >
+                                            {speed}x
+                                        </button>
+                                    ))}
                                 </div>
                             </div>
 
-                            <div className={isPaused ? 'opacity-50 pointer-events-none' : ''}>
-                                <LazySimulation>
-                                    <SimulationComponent />
-                                </LazySimulation>
+                            <div className="">
+                                <div className="">
+                                    <LazySimulation>
+                                        {renderSimulation()}
+                                    </LazySimulation>
+                                </div>
                             </div>
                         </Card>
                     </motion.div>
@@ -269,6 +266,6 @@ export default function SimulationDetail({ params }: SimulationDetailProps) {
             </div>
 
             <Footer />
-        </div>
+        </div >
     );
 }
