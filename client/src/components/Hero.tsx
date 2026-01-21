@@ -62,6 +62,10 @@ export default function Hero() {
               <Lightbulb className="w-4 h-4 text-amber-400" />
               <span className="text-xs font-medium">Smart Lights</span>
             </div>
+            <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl glass glow-box">
+              <Zap className="w-4 h-4 text-cyan-400" />
+              <span className="text-xs font-medium">Noise</span>
+            </div>
           </div>
 
           <motion.a

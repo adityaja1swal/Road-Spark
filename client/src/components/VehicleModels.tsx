@@ -367,6 +367,7 @@ export interface CarProps {
     position?: [number, number, number];
     rotation?: [number, number, number];
     children?: React.ReactNode;
+    numDevices?: number; // Number of devices on the car
 }
 
 export function Car({
@@ -381,7 +382,8 @@ export function Car({
     emissiveColor,
     position,
     rotation,
-    children
+    children,
+    numDevices = 4
 }: CarProps) {
     const carRef = useRef<THREE.Group>(null);
 
@@ -421,6 +423,18 @@ export function Car({
     // Correct rotation based on lane (flip 180 for lane 0 to face standard direction)
     const defaultRotation = rotation || [0, lane === 0 ? Math.PI : 0, 0];
 
+    // Render numDevices as small boxes on the car roof
+    const deviceBoxes = [];
+    const deviceSpacing = 0.18;
+    const startX = -((numDevices - 1) * deviceSpacing) / 2;
+    for (let i = 0; i < numDevices; i++) {
+        deviceBoxes.push(
+            <mesh key={i} position={[startX + i * deviceSpacing, 0.38, 0]}>
+                <boxGeometry args={[0.12, 0.06, 0.12]} />
+                <meshStandardMaterial color="#eab308" emissive="#fde047" />
+            </mesh>
+        );
+    }
     return (
         <group
             ref={carRef}
@@ -428,6 +442,8 @@ export function Car({
             rotation={defaultRotation as [number, number, number]}
         >
             {renderVehicle()}
+            {/* Devices on roof */}
+            {deviceBoxes}
             {/* Extensible slots (e.g. for EV charging coils) */}
             {children}
         </group>

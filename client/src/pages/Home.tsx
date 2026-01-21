@@ -23,6 +23,23 @@ export default function Home() {
 
   const projects = [
     {
+      id: 'noiseelectric',
+      title: 'Noise Electric Generation',
+      subtitle: 'Sound-to-Electricity',
+      description: 'A special device mounted on top of a vehicle captures noise energy and converts it into electricity. This generated power can be used to charge the car battery and provide a mileage boost for electric vehicles.',
+      icon: <Waves className="w-6 h-6" />,
+      iconColor: 'text-cyan-400',
+      bgColor: 'from-cyan-500/10 to-blue-500/10',
+      btnHover: 'hover:bg-cyan-950 hover:border-cyan-700 hover:text-cyan-100',
+      physics: [
+        'Acoustic Energy Harvesting: Sound waves induce vibrations in the transducer membrane',
+        'Piezoelectric/Capacitive Effect: Vibrations are converted to electrical voltage',
+        'Power Management: Rectification and regulation circuits store energy in the battery',
+        'Mileage Boost: Supplemental power increases EV range by offsetting auxiliary loads',
+      ],
+      circuitDescription: "A piezoelectric or MEMS microphone array is connected to a rectifier and a boost converter. The rectified DC is stored in a supercapacitor or directly charges the car battery. A microcontroller monitors voltage and switches charging to the battery when a threshold is reached. This setup provides a small but continuous energy input, improving overall EV efficiency."
+    },
+    {
       id: 'windmill',
       title: 'Windmill Dynamo Generation',
       subtitle: 'Air Flow Energy',
@@ -211,6 +228,7 @@ export default function Home() {
             {/* Responsive TabsList - Vertical on mobile, Horizontal on desktop */}
             <TabsList className="flex flex-col md:grid md:grid-cols-6 w-full mb-12 h-auto gap-2 md:gap-0">
               <TabsTrigger value="all" className="py-3 w-full">All Projects</TabsTrigger>
+              <TabsTrigger value="noiseelectric" className="py-3 w-full">Noise</TabsTrigger>
               <TabsTrigger value="windmill" className="py-3 w-full">Windmill</TabsTrigger>
               <TabsTrigger value="piezoelectric" className="py-3 w-full">Piezo</TabsTrigger>
               <TabsTrigger value="triboelectric" className="py-3 w-full">TENG</TabsTrigger>
@@ -226,10 +244,10 @@ export default function Home() {
                     key={project.id}
                     className={`
                       flex
-                      w-full 
-                      sm:w-[calc(50%-0.75rem)]
-                      lg:w-[calc(33.333%-1rem)]
-                      ${index >= 3 ? 'lg:w-[calc(50%-0.75rem)]' : ''}
+                      w-full
+                      sm:w-[calc(33.33%-1rem)]
+                      lg:w-[calc(33.33%-1rem)]
+                      ${index >= 3 ? 'lg:w-[calc(33%-1rem)]' : ''}
                     `}
                   >
                     <ProjectCard project={project} index={index} />
